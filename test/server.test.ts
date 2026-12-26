@@ -121,7 +121,7 @@ test('pause, resume, cancel and stop', async (t) => {
   await new Promise((r) => setTimeout(r, 200))
   assert.deepEqual([seen.state!.status, seen.state!.tasks.b!.status], ['paused', 'queued'])
   await act('resume')
-  await until(() => seen.state!.tasks.c!.status === 'running')
+  await until(() => seen.state!.tasks.c!.status === 'running' && s.calls('c').length === 1)
   await act('stop')
   await until(() => seen.control.at(-1) === 'idle')
   assert.equal(seen.state!.status, 'running', 'the log says it was cut short')
