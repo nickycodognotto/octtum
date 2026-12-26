@@ -65,7 +65,7 @@ export async function claudeProblem(cwd: string): Promise<string | undefined> {
   return 'Claude Code is not logged in. Run "claude auth login" and try again.'
 }
 
-/** See specs/001-spec-runner/research.md for why these options are combined. */
+/** See docs/CLAUDE-CODE.md for why these options are combined. */
 export function claudeArgs(request: Pick<AgentRequest, 'cwd' | 'model' | 'permissionMode' | 'allowedTools' | 'onlyTools' | 'settings' | 'instructions' | 'resume'>): string[] {
   const args = [
     '-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none',

@@ -1,4 +1,4 @@
-# 001 - Research (Claude Code 2.1.358, macOS, 2026-12-25)
+# How Octtum starts Claude Code: what was measured (Claude Code 2.1.358, macOS, 2026-12-25)
 
 Measured with small Haiku calls in a throwaway repository and in a temporary worktree of this one.
 
@@ -31,7 +31,7 @@ session. Sum `usage` across attempts; never sum the other two.
 The event of an exhausted usage limit. The code treats `status: "rejected"`, or an error result that mentions
 a usage or rate limit, as the limit. Confirm when it first happens and save the sample.
 
-## Smoke test with the real Claude Code (acceptance criterion 14)
+## Smoke test with the real Claude Code
 Three Haiku tasks, one depending on another, in a repository inside the home folder: all verified at the first
 attempt. The project's CLAUDE.md was followed. An agent asked to quote known global instructions found none.
 No MCP server, extra directory or auto memory was loaded. A command outside the allow list was denied.

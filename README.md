@@ -6,7 +6,7 @@ Runs a folder of task specs with parallel Claude Code agents, and calls a task d
 commands pass.
 
 > Status: the runner (001), the harness comparison (002), the interface (004) and the desktop app (005, tested only on macOS) work. The public experiment (003)
-> is not published yet. See `specs/`.
+> is not published yet. What comes next is in `specs/`.
 
 ## How it works
 1. You write tasks as Markdown files with acceptance commands.
