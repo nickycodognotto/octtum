@@ -10,6 +10,10 @@ import type { Config, Harness, Task } from './tasks.ts'
 
 export const MAX_ATTEMPTS = 3
 const MAX_CRASH_RESTARTS = 2
+const HEARTBEAT_MS = 5000
+/** A heartbeat this late means that the computer slept, not that it was busy. */
+const ASLEEP_MS = 60_000
+const SLEPT = 'the computer went to sleep'
 /** Most agent sessions one task can use: attempts, plus the review and the pass that answers it. */
 export const maxSessions = (harness: Harness) => MAX_ATTEMPTS + (harness.reviewer ? 2 : 0)
 const NO_FINDINGS = 'NO FINDINGS'
@@ -41,6 +45,8 @@ export class Engine {
   private resumeTimer?: NodeJS.Timeout
   private gitQueue: Promise<unknown> = Promise.resolve()
   private finish?: () => void
+  /** When the computer last woke up. Time limits and connections do not survive sleep, so work from before it is suspect. */
+  private wokeAt = 0
 
   private constructor(repo: string, log: RunLog) {
     this.repo = repo
@@ -83,10 +89,17 @@ export class Engine {
   /** Runs until nothing else can start. */
   async start(): Promise<RunState> {
     this.log.append({ type: 'run_status', data: { status: 'running' } })
+    let beat = Date.now()
+    const heartbeat = setInterval(() => {
+      const now = Date.now()
+      if (now - beat > ASLEEP_MS) this.wokeAt = now
+      beat = now
+    }, HEARTBEAT_MS)
     await new Promise<void>((resolve) => {
       this.finish = resolve
       this.pump()
     })
+    clearInterval(heartbeat)
     clearTimeout(this.resumeTimer)
     return this.state
   }
@@ -132,11 +145,11 @@ export class Engine {
     if (this.state.comparison) throw new Error('This is a comparison. Human help would change its result; use "cadenza resume" to repeat executions that were not measured.')
   }
 
-  retry(id: string, message?: string) {
+  retry(id: string, message?: string, allow?: string[]) {
     this.refuseInComparison()
     const task = this.task(id)
     if (task.status !== 'needs_human' && task.status !== 'cancelled') throw new Error(`${id} is ${task.status}; only a task that needs you can be retried`)
-    this.log.append({ type: 'attempts_reset', data: { message } }, id)
+    this.log.append({ type: 'attempts_reset', data: { message, allow } }, id)
     this.setStatus(id, 'queued')
     this.pump()
   }
@@ -335,7 +348,7 @@ export class Engine {
     const globs = [...task.protected, ...this.state.config.protected].filter((g) => !hiddenTests.some((h) => g === h || g.startsWith(`${h}/`)))
     const { setup } = this.state.config
     const commands = [...(hidden ? [] : task.acceptance.map((c) => c.command)), ...(setup ? [setup] : [])]
-    const allowedTools = harness.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]
+    const allowedTools = [...(harness.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]), ...(this.task(task.id).allowed ?? [])]
     const result = await this.session(task, 'dev', signal, guard, (interrupted) => {
       const next = prompt ?? (interrupted ? INTERRUPTED : undefined)
       const resume = next ? this.task(task.id).sessionId : undefined
@@ -379,6 +392,7 @@ export class Engine {
   ): Promise<AgentResult> {
     let crashed = false
     for (let interrupted = false; ; interrupted = true) {
+      const began = Date.now()
       const result = await runAgent({
         ...request(interrupted), cwd: this.worktree(task.id), instructions: this.harness(task).instructions, signal,
         timeoutMs: task.timeoutMinutes * 60_000,
@@ -387,6 +401,10 @@ export class Engine {
       })
       this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000), sessionId: result.sessionId, sessionCostUsd: result.sessionCostUsd } }, task.id)
       guard()
+      if (this.wokeAt >= began) {
+        if (task.cell) throw new Restart(SLEPT)
+        if (result.outcome === 'timeout' || result.outcome === 'error') continue
+      }
       if (result.outcome === 'done' || result.outcome === 'timeout') return result
       if (result.outcome === 'limit') {
         this.pause('Claude Code usage limit reached', result.resetsAt ? result.resetsAt * 1000 + 5000 : undefined)
@@ -428,8 +446,14 @@ export class Engine {
       return { reason: `protected files were changed: ${touched.join(', ')}. They were restored; leave them as they are.`, criteria: [], violations: touched }
     }
     if (timedOut) return { reason: `the agent did not finish in ${task.timeoutMinutes} minutes`, criteria: [] }
-    const criteria = await this.runCriteria(task, cwd, slot, signal)
+    const began = Date.now()
+    let criteria = await this.runCriteria(task, cwd, slot, signal)
     if (!signal.aborted) await discardChanges(cwd)
+    if (this.wokeAt >= began && !signal.aborted) {
+      if (task.cell) throw new Restart(SLEPT)
+      criteria = await this.runCriteria(task, cwd, slot, signal)
+      if (!signal.aborted) await discardChanges(cwd)
+    }
     const failed = criteria.filter((c) => !c.ok)
     return { reason: failed.length ? `failed: ${failed.map((c) => c.name).join(', ')}` : undefined, criteria }
   }

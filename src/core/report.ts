@@ -113,60 +113,72 @@ export function measure(executions: Execution[]) {
   }
 }
 
-const count = (n: number, of: number) => (of ? `${n} of ${of} (${Math.round((n / of) * 100)}%)` : 'not measured')
 const time = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s` }
 const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`
 const amount = (n: number) => (n < 1000 ? String(Math.round(n)) : n < 1e6 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`)
 
+export type Lang = 'en' | 'pt'
+const VALUES_PT: Record<string, string> = { none: 'nenhum', 'default model': 'modelo padrão', "the project's CLAUDE.md": 'o CLAUDE.md do projeto', 'files, plus the acceptance commands': 'arquivos, mais os comandos de aceite' }
+const KEYS_PT: Record<string, string> = { Reviewer: 'Revisor', Instructions: 'Instruções', Settings: 'Ajustes', Tools: 'Ferramentas', Permissions: 'Permissões' }
 type Table = { head: string[]; rows: string[][]; bars?: (number[] | undefined)[] }
-type Section = { title: string; text?: string[]; table?: Table; failures?: { title: string; reason: string; excerpt?: string }[] }
+export type Section = { title: string; text?: string[]; table?: Table; failures?: { title: string; reason: string; excerpt?: string }[] }
 
 /** The report only states numbers. What they mean is for its author to write. */
-function sections(r: Results): Section[] {
+export function sections(r: Results, lang: Lang = 'en'): Section[] {
+  const t = (en: string, pt: string) => (lang === 'pt' ? pt : en)
+  const count = (n: number, of: number) => (of ? `${n} ${t('of', 'de')} ${of} (${Math.round((n / of) * 100)}%)` : missingText)
+  const missingText = t('not measured', 'não medida')
   const ids = Object.keys(r.configs)
   const of = (config: string, task?: string) => r.executions.filter((e) => e.config === config && (!task || e.task === task))
   const all = ids.map((id) => measure(of(id)))
   const row = (label: string, value: (m: (typeof all)[number]) => number, show: (m: (typeof all)[number]) => string) => {
     const values = all.map(value)
     const top = Math.max(...values)
-    return { cells: [label, ...all.map((m) => (m.measured ? show(m) : 'not measured'))], bar: top > 0 ? values.map((v) => v / top) : undefined }
+    return { cells: [label, ...all.map((m) => (m.measured ? show(m) : missingText))], bar: top > 0 ? values.map((v) => v / top) : undefined }
   }
   const rate = (m: (typeof all)[number], n: number) => (m.measured ? n / m.measured : 0)
   const totals = [
-    { ...row('Verified', (m) => rate(m, m.verified), (m) => count(m.verified, m.measured)) },
-    { ...row('Verified at the first attempt', (m) => rate(m, m.first), (m) => count(m.first, m.measured)) },
-    row('Median working time', (m) => m.medianMs, (m) => time(m.medianMs)),
-    row('Median tokens, cache included', (m) => m.medianTokens, (m) => amount(m.medianTokens)),
-    row('Median output tokens', (m) => m.medianOutput, (m) => amount(m.medianOutput)),
-    row('Estimated cost, mean per execution', (m) => m.cost / (m.measured || 1), (m) => usd(m.cost / m.measured)),
-    row('Estimated cost per verified execution', (m) => (m.verified ? m.cost / m.verified : 0), (m) => (m.verified ? usd(m.cost / m.verified) : 'none verified')),
-    row('Attempts that changed protected files', (m) => m.violations, (m) => String(m.violations)),
+    { ...row(t('Verified', 'Verificadas'), (m) => rate(m, m.verified), (m) => count(m.verified, m.measured)) },
+    { ...row(t('Verified at the first attempt', 'Verificadas na primeira tentativa'), (m) => rate(m, m.first), (m) => count(m.first, m.measured)) },
+    row(t('Median working time', 'Tempo de trabalho (mediana)'), (m) => m.medianMs, (m) => time(m.medianMs)),
+    row(t('Median tokens, cache included', 'Tokens com cache (mediana)'), (m) => m.medianTokens, (m) => amount(m.medianTokens)),
+    row(t('Median output tokens', 'Tokens de saída (mediana)'), (m) => m.medianOutput, (m) => amount(m.medianOutput)),
+    row(t('Estimated cost, mean per execution', 'Custo estimado, média por execução'), (m) => m.cost / (m.measured || 1), (m) => (m.cost ? usd(m.cost / m.measured) : t('not reported', 'não informado'))),
+    row(t('Estimated cost per verified execution', 'Custo estimado por execução verificada'), (m) => (m.verified ? m.cost / m.verified : 0), (m) => (!m.cost ? t('not reported', 'não informado') : m.verified ? usd(m.cost / m.verified) : t('none verified', 'nenhuma verificada'))),
+    row(t('Attempts that changed protected files', 'Tentativas que mexeram em arquivos protegidos'), (m) => m.violations, (m) => String(m.violations)),
   ]
   const keys = Object.keys(r.configs[ids[0]!]!)
   const problems = r.executions.filter((e) => e.outcome === 'failed')
   const missing = r.executions.filter((e) => e.outcome === 'not_measured')
-  const label = (e: Execution) => `${e.task}, ${e.config}, repetition ${e.repetition}`
-  const unique = (list: string[]) => [...new Set(list)].sort().join(', ') || 'unknown'
+  const label = (e: Execution) => `${e.task}, ${e.config}, ${t('repetition', 'repetição')} ${e.repetition}`
+  const unique = (list: string[]) => [...new Set(list)].sort().join(', ')
+  const versions = unique(r.executions.flatMap((e) => e.versions)) || '?'
+  const models = unique(r.executions.flatMap((e) => e.models)) || '?'
   const limits = [
-    `${r.repetitions} repetition${r.repetitions === 1 ? '' : 's'} per task and configuration. Agents vary between runs, so small differences may be chance.`,
-    `Run on ${r.date} with Claude Code ${unique(r.executions.flatMap((e) => e.versions))}. Models reported: ${unique(r.executions.flatMap((e) => e.models))}.`,
-    `Base commit ${r.baseSha.slice(0, 10)}, up to ${r.concurrency} executions at once. Working time counts agent sessions only, not queueing or the acceptance commands.`,
+    t(`${r.repetitions} repetition${r.repetitions === 1 ? '' : 's'} per task and configuration. Agents vary between runs, so small differences may be chance.`,
+      `${r.repetitions} ${r.repetitions === 1 ? 'repetição' : 'repetições'} por tarefa e configuração. Agentes variam entre execuções, então diferenças pequenas podem ser acaso.`),
+    t(`Run on ${r.date} with Claude Code ${versions}. Models reported: ${models}.`, `Rodada em ${r.date} com o Claude Code ${versions}. Modelos informados: ${models}.`),
+    t(`Base commit ${r.baseSha.slice(0, 10)}, up to ${r.concurrency} executions at once. Working time counts agent sessions only, not queueing or the acceptance commands.`,
+      `Commit de base ${r.baseSha.slice(0, 10)}, até ${r.concurrency} execuções ao mesmo tempo. O tempo de trabalho conta só as sessões dos agentes, sem a fila nem os comandos de aceite.`),
   ]
-  limits.push('Cost is the estimate Claude Code gives at API list prices, reviewer included. A subscription is not billed that way. A session stopped by its time limit may be missing from it.')
-  if (ids.some((id) => r.configs[id]!.Reviewer !== 'none')) limits.push('A configuration with a reviewer also gives the dev an extra pass. Compare reviewers with each other to separate the two effects.')
+  limits.push(t('Cost is the estimate Claude Code gives at API list prices, reviewer included. A subscription is not billed that way. A session stopped by its time limit may be missing from it.',
+    'O custo é a estimativa do Claude Code a preço de tabela da API, com o revisor. Uma assinatura não é cobrada assim. Uma sessão parada pelo limite de tempo pode faltar na conta.'))
+  if (ids.some((id) => r.configs[id]!.Reviewer !== 'none')) limits.push(t('A configuration with a reviewer also gives the dev an extra pass. Compare reviewers with each other to separate the two effects.',
+    'Uma configuração com revisor também dá ao dev uma passada extra. Compare revisores entre si para separar os dois efeitos.'))
   if (r.hiddenTests) {
     const peeked = r.executions.filter((e) => e.peeked).length
-    limits.push(`The acceptance tests were not in the agents' folder; after a failed attempt the agent saw the test output. Executions that searched for them elsewhere: ${peeked}.`)
+    limits.push(t(`The acceptance tests were not in the agents' folder; after a failed attempt the agent saw the test output. Executions that searched for them elsewhere: ${peeked}.`,
+      `Os testes de aceite não estavam na pasta dos agentes; depois de uma tentativa que falhou, o agente viu a saída deles. Execuções que os procuraram em outro lugar: ${peeked}.`))
   }
   const weak = unique(r.executions.flatMap((e) => e.warnings))
-  if (weak !== 'unknown') limits.push(`Notes on the proof: ${weak}.`)
+  if (weak) limits.push(t(`Notes on the proof: ${weak}.`, `Observações sobre a prova: ${weak}.`))
   return [
-    { title: 'Configurations', table: { head: ['', ...ids], rows: keys.map((k) => [k, ...ids.map((id) => r.configs[id]![k]!)]) } },
-    { title: 'Totals', table: { head: ['', ...ids], rows: totals.map((t) => t.cells), bars: totals.map((t) => t.bar) } },
-    { title: 'Verified, by task', table: { head: ['Task', ...ids], rows: r.tasks.map((t) => [t.title, ...ids.map((id) => { const m = measure(of(id, t.id)); return m.measured ? `${m.verified} of ${m.measured}` : 'not measured' })]) } },
-    { title: 'Failures', text: problems.length ? undefined : ['None.'], failures: problems.map((e) => ({ title: label(e), reason: e.reason ?? '', excerpt: e.excerpt })) },
-    ...(missing.length ? [{ title: 'Not measured', text: ['These executions did not finish for reasons unrelated to the agent\'s work and are not counted above.'], failures: missing.map((e) => ({ title: label(e), reason: e.reason ?? '' })) }] : []),
-    { title: 'Limits of this result', text: limits },
+    { title: t('Configurations', 'Configurações'), table: { head: ['', ...ids], rows: keys.map((k) => [t(k, KEYS_PT[k] ?? k), ...ids.map((id) => { const v = r.configs[id]![k]!; return t(v, VALUES_PT[v] ?? v) })]) } },
+    { title: t('Totals', 'Totais'), table: { head: ['', ...ids], rows: totals.map((x) => x.cells), bars: totals.map((x) => x.bar) } },
+    { title: t('Verified, by task', 'Verificadas, por tarefa'), table: { head: [t('Task', 'Tarefa'), ...ids], rows: r.tasks.map((task) => [task.title, ...ids.map((id) => { const m = measure(of(id, task.id)); return m.measured ? `${m.verified} ${t('of', 'de')} ${m.measured}` : missingText })]) } },
+    { title: t('Failures', 'Falhas'), text: problems.length ? undefined : [t('None.', 'Nenhuma.')], failures: problems.map((e) => ({ title: label(e), reason: e.reason ?? '', excerpt: e.excerpt })) },
+    ...(missing.length ? [{ title: t('Not measured', 'Não medidas'), text: [t('These executions did not finish for reasons unrelated to the agent\'s work and are not counted above.', 'Estas execuções não terminaram por motivos alheios ao trabalho do agente e não entram na conta acima.')], failures: missing.map((e) => ({ title: label(e), reason: e.reason ?? '' })) }] : []),
+    { title: t('Limits of this result', 'Limites deste resultado'), text: limits },
   ]
 }
 

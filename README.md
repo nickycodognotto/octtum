@@ -3,8 +3,8 @@
 Runs a folder of task specs with parallel Claude Code agents, and calls a task done only when its acceptance
 commands pass.
 
-> Status: the runner (001) and the harness comparison (002) work from the terminal. Next: a public experiment
-> and an interface. See `specs/`.
+> Status: the runner (001), the harness comparison (002) and the interface (004) work. The public experiment (003)
+> is not published yet. See `specs/`.
 
 ## How it works
 1. You write tasks as Markdown files with acceptance commands.
@@ -18,7 +18,8 @@ Needs Node 24.8+, git and a logged-in Claude Code. No API key.
 ```sh
 npm install && npm link
 cd your-project
-cadenza check tasks
+cadenza ui            # everything below, in the browser; has a sample project
+cadenza check tasks   # or from the terminal
 cadenza run tasks
 ```
 
@@ -66,11 +67,17 @@ A configuration accepts `model`, `reviewer`, `instructions` (`project`, `none` o
 Code settings file, for hooks), `allowed_tools` and `permission_mode`. Tasks must be independent. Agents are not
 told that they are being compared.
 
-**Safety.** Agents and acceptance commands run with your user's permissions. Run only task files you trust.
+## Show a run to someone
+`cadenza export <run> --out <folder>` writes a recording: a static page that replays the run, with nothing to
+install and no quota used. What agents wrote, code changes, paths, names and secrets are left out. It only writes
+files; publishing them is up to you, after reading them.
+
+**Safety.** The interface only answers this computer, through the link that `cadenza ui` prints. Agents and acceptance commands run with your user's permissions. Run only task files you trust.
 Your global CLAUDE.md, hooks and MCP servers are not loaded into the agents.
 
 ## Development
-`npm test` uses a fake Claude Code and spends no quota. `npm run typecheck` checks types.
+`npm test` uses a fake Claude Code and spends no quota; the interface tests need Google Chrome.
+`npm run typecheck` checks types. `cadenza ui` bundles `src/ui` when it starts: restart it to see a change.
 
 ## License
 MIT. See `LICENSE`.

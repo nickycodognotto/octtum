@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { claudeProblem } from '../core/claude.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
+import { keepAwake } from '../core/exec.ts'
 import { isDirty, repoRoot } from '../core/git.ts'
 import { RunLog, type RunState, type TaskState } from '../core/log.ts'
 import { writeReport } from '../core/report.ts'
@@ -19,6 +21,8 @@ const HELP = `cadenza - run task specs with parallel Claude Code agents and veri
   cadenza resume <run>                     continue an interrupted run
   cadenza retry <run> <task> [-m "..."]    give the agent new attempts, with an optional message
   cadenza verify <run> <task>              check your manual fix and continue the run
+  cadenza ui [--port <n>] [--no-open]      open the interface in the browser
+  cadenza export <run> --out <folder> [--yes]  write a recording that anyone can watch
   cadenza clean <run>                      remove the worktrees of a run and keep its branches
 
 Agents and criteria run with your user's permissions. Run only task files you trust.`
@@ -89,6 +93,7 @@ async function drive(engine: Engine): Promise<number> {
   }
   console.log(`Run ${engine.log.run}\n`)
   const timer = live ? setInterval(draw, 500) : undefined
+  const sleepAgain = keepAwake()
   let interrupted = false
   const onSignal = () => {
     if (interrupted) return
@@ -113,6 +118,7 @@ async function drive(engine: Engine): Promise<number> {
     return Object.values(state.tasks).every((t) => t.status === 'verified') ? 0 : 1
   } finally {
     clearInterval(timer)
+    sleepAgain()
     process.off('SIGINT', onSignal).off('SIGTERM', onSignal).off('SIGHUP', onSignal)
     engine.close()
   }
@@ -120,15 +126,16 @@ async function drive(engine: Engine): Promise<number> {
 
 async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
-    args: argv, allowPositionals: true, options: { message: { type: 'string', short: 'm' }, yes: { type: 'boolean', short: 'y' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    args: argv, allowPositionals: true, options: { message: { type: 'string', short: 'm' }, yes: { type: 'boolean', short: 'y' }, out: { type: 'string' }, port: { type: 'string' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   })
   const [command, target, task] = positionals
   if (values.help || !command) {
     console.log(HELP)
     return values.help ? 0 : 2
   }
+  if (command === 'ui') return ui(Number(values.port ?? 0), !values['no-open'])
   const needsTask = command === 'retry' || command === 'verify'
-  if (!['check', 'run', 'compare', 'report', 'resume', 'retry', 'verify', 'clean'].includes(command) || !target || (needsTask && !task)) {
+  if (!['check', 'run', 'compare', 'report', 'resume', 'retry', 'verify', 'clean', 'export'].includes(command) || !target || (needsTask && !task)) {
     console.error(HELP)
     return 2
   }
@@ -179,6 +186,20 @@ async function main(argv: string[]): Promise<number> {
     console.log(`Written to ${relative(process.cwd(), folder) || '.'}: report.html, report.md, results.json`)
     return 0
   }
+  if (command === 'export') {
+    const { CONTENTS, exportRecording } = await import('../server/recording.ts')
+    if (!values.out) throw new Error('Say where to write it: cadenza export <run> --out <folder>')
+    const folder = resolve(values.out)
+    if (existsSync(folder) && readdirSync(folder).some((f) => !['index.html', 'app.js', 'app.css', 'recording.js'].includes(f))) throw new Error(`${values.out} has other files. Choose a new folder.`)
+    console.log(`${CONTENTS}\n`)
+    if (!values.yes && !(await confirm(`Write the recording to ${relative(process.cwd(), folder) || '.'}?`))) {
+      console.log('Nothing was written.' + (process.stdin.isTTY ? '' : ' Use --yes to write without a question.'))
+      return 2
+    }
+    const { events } = await exportRecording(repo, target, folder)
+    console.log(`Written: ${events.length} events. Open ${relative(process.cwd(), join(folder, 'index.html'))}. Nothing was published.`)
+    return 0
+  }
   if (command !== 'clean') {
     const problem = await claudeProblem(repo)
     if (problem) throw new Error(problem)
@@ -200,6 +221,20 @@ async function main(argv: string[]): Promise<number> {
   } finally {
     engine.close()
   }
+}
+
+async function ui(port: number, open: boolean): Promise<number> {
+  const { startServer } = await import('../server/server.ts')
+  const server = await startServer({ folder: process.cwd(), port })
+  console.log(`Cadenza is open at:\n\n  ${server.url}\n\nKeep this terminal open. Ctrl+C stops Cadenza and the agents it started; runs can be resumed later.`)
+  if (open) {
+    const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
+    spawn(command, [server.url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
+  }
+  await new Promise<void>((done) => { for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(s, () => done()) })
+  console.log('Stopping…')
+  await server.close()
+  return 0
 }
 
 async function confirm(question: string): Promise<boolean> {

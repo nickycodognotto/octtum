@@ -167,3 +167,15 @@ test('median and redaction details', () => {
   assert.equal(clean('/work/app/.worktrees/1/a--x--1/src/a.ts and /home/ana/k'), '<repo>/src/a.ts and <home>/k')
   assert.equal(clean('tokens used: fine'), 'tokens used: fine')
 })
+
+test('an execution that was running while the computer slept starts over, even if it finished', async (t) => {
+  const { create, ...p } = setup(t, { a: {} }, YAML.replace('repetitions: 3', 'repetitions: 1').replace('concurrency: 4', 'concurrency: 1'), { a: [{ sleep: 300, write: { 'a.txt': 'x' } }] })
+  const engine = await create()
+  const run = engine.start()
+  await until(() => p.events.some((e) => e.type === 'agent'))
+  Object.assign(engine, { wokeAt: Date.now() + 100 })
+  await until(() => p.events.some((e) => e.type === 'restarted'))
+  Object.assign(engine, { wokeAt: 0 })
+  const { tasks } = await run
+  assert.deepEqual(Object.values(tasks).map((x) => [x.status, x.restarts]).sort(), [['verified', 0], ['verified', 1]])
+})

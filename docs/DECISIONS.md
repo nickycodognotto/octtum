@@ -69,15 +69,35 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Decision: a purpose-built public repository, so anyone can inspect and reproduce the results.
 
 ## ADR-016 — State as an append-only event log
-- Date: 2026-12-25 · Status: Proposed
+- Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
 - Decision: `.cadenza/runs/<run>/events.jsonl` in the user's repository is the source of truth; no database.
 
 ## ADR-017 — Interface in the browser first
-- Date: 2026-12-25 · Status: Proposed
+- Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
 - Decision: local server plus browser UI; Electron packaging later (would amend ADR-006).
 
 ## ADR-018 — Live events come from stream-json, not hooks
-- Date: 2026-12-25 · Status: Proposed
+- Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
 - Decision: the runner writes what `claude -p --output-format stream-json` reports to the event log (ADR-016);
   the server pushes it over WebSocket. Would supersede ADR-009. Hooks become something a configuration under
   test may use, not Cadenza's own plumbing.
+
+## ADR-019 — Interface: React and React Flow, bundled in memory
+- Date: 2026-12-26 · Status: Accepted
+- Decision: `cadenza ui` bundles `src/ui` with esbuild when it starts. No generated files in the repository and
+  still no build step. React Flow only draws the order of the tasks; a free canvas stays deferred (ADR-012).
+- The page rebuilds its state from the event log with the same reducer as the engine, so live runs, reloads and
+  recordings share one path.
+
+## ADR-020 — Local server: token in the link, then a cookie
+- Date: 2026-12-26 · Status: Accepted
+- Decision: bound to 127.0.0.1. The printed link carries a random token that becomes an HttpOnly, SameSite=Strict
+  cookie. Every request also needs the right `Host`, and any `Origin` must be the page's own; actions need JSON.
+- Reason: the server can start agents, so neither other machines nor other web pages may reach it.
+
+## ADR-021 — Sleep is not the agent's fault
+- Date: 2026-12-26 · Status: Accepted
+- Decision: while a run is active on macOS, Cadenza holds `caffeinate -i`. If the computer sleeps anyway, a
+  comparison repeats every execution that was in progress, passed or not; a normal run gives the attempt back.
+- Reason: in the first final round of the experiment a Mac slept for eight hours and ten executions "failed"
+  only because sleeping used up their time limit.

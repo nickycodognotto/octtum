@@ -110,3 +110,15 @@ test('the state can be rebuilt from the events, even with a cut last line', asyn
   engine.close()
   assert.equal(Engine.open(p.repo, engine.log.run).state.tasks.a!.status, 'verified')
 })
+
+test('time asleep does not cost an attempt', async (t) => {
+  const p = project(t, { a: { steps: [{ sleep: 400, crash: true }, { write: { 'a.txt': 'x' } }] } })
+  const engine = await p.create()
+  const run = engine.start()
+  await until(() => p.calls('a').length === 1)
+  Object.assign(engine, { wokeAt: Date.now() + 100 })
+  await until(() => p.calls('a').length === 2)
+  Object.assign(engine, { wokeAt: 0 })
+  const { tasks } = await run
+  assert.deepEqual([tasks.a!.status, tasks.a!.attempts], ['verified', 1])
+})

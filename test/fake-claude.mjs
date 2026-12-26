@@ -27,7 +27,8 @@ mark('start')
 const session_id = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : `session-${task}`
 const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : '1'
 say({ type: 'system', subtype: 'init', session_id, model: `fake-${model}`, claude_code_version: '0' })
-if (step.denied) say({ type: 'system', subtype: 'permission_denied', tool_name: step.denied, decision_reason: 'no approval surface' })
+if (step.denied && step.command) say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tool-1', name: step.denied, input: { command: step.command } }] } })
+if (step.denied) say({ tool_use_id: 'tool-1', type: 'system', subtype: 'permission_denied', tool_name: step.denied, decision_reason: 'no approval surface' })
 for (const [file, text] of Object.entries(step.write ?? {})) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text) }
 await new Promise((r) => setTimeout(r, step.sleep ?? 50))
 mark('end')

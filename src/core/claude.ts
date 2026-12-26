@@ -8,7 +8,7 @@ export type AgentEvent =
   | { kind: 'session'; sessionId: string; model: string; version: string }
   | { kind: 'text'; text: string }
   | { kind: 'tool'; tool: string; detail: string }
-  | { kind: 'denied'; tool: string; detail: string }
+  | { kind: 'denied'; tool: string; detail: string; command?: string }
 export type AgentResult = {
   outcome: 'done' | 'timeout' | 'limit' | 'error' | 'aborted'
   usage: Usage
@@ -84,6 +84,7 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
   let pending = ''
   let result: { isError: boolean; text: string } | undefined
   let limited = false
+  const commands = new Map<string, string>()
   let sessionId: string | undefined
   let sessionCostUsd: number | undefined
   let resetsAt: number | undefined
@@ -96,12 +97,13 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
       sessionId = event.session_id
       request.onEvent({ kind: 'session', sessionId: event.session_id, model: event.model ?? '', version: event.claude_code_version ?? '' })
     } else if (event.type === 'system' && event.subtype === 'permission_denied')
-      request.onEvent({ kind: 'denied', tool: event.tool_name ?? 'tool', detail: String(event.decision_reason ?? '') })
+      request.onEvent({ kind: 'denied', tool: event.tool_name ?? 'tool', detail: String(event.decision_reason ?? ''), command: commands.get(event.tool_use_id) })
     else if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
       for (const block of event.message.content) {
         if (block.type === 'text' && block.text?.trim()) request.onEvent({ kind: 'text', text: block.text.slice(0, 2000) })
         if (block.type === 'tool_use') {
           const input = block.input ?? {}
+          if (typeof input.command === 'string') commands.set(block.id, input.command.slice(0, 2000))
           request.onEvent({ kind: 'tool', tool: block.name, detail: String(input.command ?? input.file_path ?? input.pattern ?? '').slice(0, 500) })
         }
       }

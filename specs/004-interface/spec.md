@@ -1,6 +1,6 @@
 # 004 - Interface
 
-Status: Draft · Depends on: 001, 002, and a small sample project bundled here · Visual reference: private mock "Cadenza Bench"
+Status: Approved (2026-12-26), implemented; criteria 1 to 3 need people · Depends on: 001, 002, and a small sample project bundled here · Visual reference: private mock "Cadenza Bench"
 (https://claude.ai/artifact/YZcwb639sWFJ1U5cnFtD6b)
 
 ## Goal
@@ -22,7 +22,7 @@ the command to use instead of each action.
 3. **Monitor**: progress bar, task table, a graph of the tasks and their dependencies, and the "Needs you" list with the reason and the next action.
 4. **Task detail**: the attempts in order (dev, reviewer, verification), a readable activity log, acceptance criteria with their command output,
    and the branch and diff to review.
-5. **Report**: the 002 report.
+5. **Report**: the 002 report, in the language of the interface.
 
 ## Replay
 A recorded run can be watched in the same Monitor and Task detail screens, read-only, with play, pause, speed
@@ -30,7 +30,7 @@ and a timeline to jump along. Someone evaluating Cadenza opens a link and sees i
 install and no quota used.
 
 - `cadenza export <run> --out <folder>` writes a static site: the interface plus a cleaned copy of the events.
-- The export uses an allowlist of fields. Raw agent output is never included; local paths, user names and
+- The export uses an allowlist of fields. What agents and reviewers wrote and code changes are never included; local paths, user names and
   environment values are removed. It lists what it will contain and asks for confirmation.
 - A permanent label says that this is a recording, with its date and the real duration. Skipped waiting time
   is marked, so the speed is not misleading.

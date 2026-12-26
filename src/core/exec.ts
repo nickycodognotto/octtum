@@ -13,6 +13,14 @@ type Options = {
 
 const KEEP = 20_000
 
+/** Keeps a Mac from sleeping on its own while this process lives. Closing the lid still puts it to sleep. */
+export function keepAwake(): () => void {
+  if (process.platform !== 'darwin') return () => {}
+  const child = spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {})
+  child.unref()
+  return () => { child.kill() }
+}
+
 function killTree(child: ChildProcess, signal: NodeJS.Signals) {
   if (!child.pid) return
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'])
