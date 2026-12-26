@@ -148,6 +148,7 @@ test('the system is told when a run needs a person and when it ends', LIMIT, asy
   const s = await open(t, { a: { steps: [{ sleep: 900, write: { 'no.txt': 'x' } }, { write: { 'no.txt': 'y' } }, { write: { 'no.txt': 'z' } }] } })
   await s.app.evaluate(({ Notification, BrowserWindow }) => {
     const seen = ((globalThis as any).told = [] as any[])
+    Notification.isSupported = () => true // A test computer may have no notification service.
     ;(Notification.prototype as any).show = function (this: any) { seen.push({ title: this.title, body: this.body, click: () => this.emit('click') }) }
     BrowserWindow.getAllWindows()[0]!.isFocused = () => false
   })

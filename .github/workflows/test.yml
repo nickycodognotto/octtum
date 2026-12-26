@@ -15,7 +15,7 @@ jobs:
         include:
           - { os: macos-latest, app: dist/installers/mac-arm64/Octtum.app/Contents/MacOS/Octtum }
           - { os: windows-latest, app: dist/installers/win-unpacked/Octtum.exe }
-          - { os: ubuntu-latest, app: dist/installers/linux-unpacked/octtum, screen: xvfb-run -a }
+          - { os: ubuntu-latest, app: dist/installers/linux-unpacked/octtum }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
@@ -25,12 +25,21 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run typecheck
+      - name: A screen with a window manager, or nothing can be minimized
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy openbox
+          Xvfb :99 -screen 0 1440x1000x24 > /dev/null 2>&1 &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          for i in $(seq 50); do [ -e /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
+          DISPLAY=:99 openbox > /dev/null 2>&1 &
       - name: Tests
-        run: ${{ matrix.screen }} npm test
+        timeout-minutes: 10
+        run: npm test
       - name: Package
         run: npm run pack
       - name: The packaged app
-        run: OCTTUM_APP="$PWD/${{ matrix.app }}" ${{ matrix.screen }} node --test test/app.test.ts
+        run: OCTTUM_APP="$PWD/${{ matrix.app }}" node --test test/app.test.ts
       - name: Installers
         if: github.event_name == 'workflow_dispatch'
         run: npm run dist
