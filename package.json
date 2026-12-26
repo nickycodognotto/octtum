@@ -12,7 +12,7 @@
     "octtum": "src/cli/main.ts"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.ts\"",
+    "test": "node --test --test-timeout=180000 --test-force-exit \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "app": "node src/app/build.ts && electron .",
     "pack": "node src/app/build.ts && electron-builder --dir",
