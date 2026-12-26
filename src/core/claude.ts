@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
+import type { Instructions } from './tasks.ts'
 
 export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number }
 export type AgentEvent =
@@ -13,6 +14,7 @@ export type AgentResult = {
   usage: Usage
   durationMs: number
   resetsAt?: number
+  /** The agent's final answer, or what went wrong. */
   message?: string
 }
 export type AgentRequest = {
@@ -21,6 +23,10 @@ export type AgentRequest = {
   model?: string
   permissionMode: string
   allowedTools: string[]
+  /** Limits which tools exist at all, for a read-only session. */
+  onlyTools?: string[]
+  settings?: Record<string, unknown>
+  instructions: Instructions
   resume?: string
   timeoutMs: number
   signal: AbortSignal
@@ -51,17 +57,20 @@ export async function claudeProblem(cwd: string): Promise<string | undefined> {
 }
 
 /** See specs/001-spec-runner/research.md for why these options are combined. */
-export function claudeArgs(request: Pick<AgentRequest, 'cwd' | 'model' | 'permissionMode' | 'allowedTools' | 'resume'>): string[] {
+export function claudeArgs(request: Pick<AgentRequest, 'cwd' | 'model' | 'permissionMode' | 'allowedTools' | 'onlyTools' | 'settings' | 'instructions' | 'resume'>): string[] {
   const args = [
     '-p', '--output-format', 'stream-json', '--verbose', '--permission-prompts', 'none',
-    '--setting-sources', 'project', '--strict-mcp-config', '--settings', JSON.stringify({ claudeMdExcludes: ['**/CLAUDE.md'] }),
+    '--setting-sources', 'project', '--strict-mcp-config', '--settings', JSON.stringify({ ...request.settings, claudeMdExcludes: ['**/CLAUDE.md'] }),
     '--permission-mode', request.permissionMode,
   ]
+  if (request.onlyTools) args.push('--tools', request.onlyTools.join(','))
   if (request.allowedTools.length) args.push('--allowedTools', ...request.allowedTools)
   if (request.model) args.push('--model', request.model)
   if (request.resume) args.push('--resume', request.resume)
-  const instructions = join(request.cwd, 'CLAUDE.md')
-  if (existsSync(instructions)) args.push('--append-system-prompt', readFileSync(instructions, 'utf8'))
+  const { instructions } = request
+  const projectFile = join(request.cwd, 'CLAUDE.md')
+  if (instructions.source === 'file') args.push('--append-system-prompt', instructions.text)
+  else if (instructions.source === 'project' && existsSync(projectFile)) args.push('--append-system-prompt', readFileSync(projectFile, 'utf8'))
   return args
 }
 
@@ -116,7 +125,7 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
   const base = { usage, durationMs: Date.now() - started }
   if (run.aborted) return { ...base, outcome: 'aborted' }
   if (run.timedOut) return { ...base, outcome: 'timeout' }
-  if (result && !result.isError) return { ...base, outcome: 'done' }
+  if (result && !result.isError) return { ...base, outcome: 'done', message: result.text }
   const message = (result?.text || run.output).trim().slice(-500)
   if (limited || LIMIT.test(message)) return { ...base, outcome: 'limit', resetsAt, message }
   return { ...base, outcome: 'error', message: message || `claude ended with code ${run.code}` }

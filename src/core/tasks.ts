@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 
 export type Criterion = { name: string; command: string }
@@ -12,15 +12,35 @@ export type Task = {
   protected: string[]
   timeoutMinutes: number
   verifyTimeoutMinutes: number
+  /** Set when this is one execution of a comparison. */
+  cell?: { task: string; config: string; repetition: number }
+}
+export type Instructions = { source: 'project' | 'none' } | { source: 'file'; name: string; text: string }
+/** Everything about how the agents are run. Files are read at the start, so a run never changes midway. */
+export type Harness = {
+  model?: string
+  permissionMode: string
+  allowedTools?: string[]
+  settings?: Record<string, unknown>
+  instructions: Instructions
+  reviewer?: { model?: string }
 }
 export type Config = {
   concurrency: number
   setup?: string
   base?: string
-  model?: string
-  permissionMode: string
-  allowedTools?: string[]
   protected: string[]
+  harness: Harness
+}
+export type Experiment = {
+  name: string
+  question?: string
+  repetitions: number
+  concurrency?: number
+  harnesses: Record<string, Harness>
+  tasks: Task[]
+  /** Absolute paths that would tell an agent it is part of an experiment. */
+  files: string[]
 }
 
 export class ValidationError extends Error {
@@ -34,12 +54,13 @@ export class ValidationError extends Error {
 type Raw = Record<string, unknown>
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
 const isTextList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isText)
+const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isPositive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 function readYaml(text: string, where: string, problems: string[]): Raw {
   try {
     const value: unknown = parse(text) ?? {}
-    if (typeof value === 'object' && !Array.isArray(value)) return value as Raw
+    if (isRecord(value)) return value
     problems.push(`${where}: expected key: value pairs`)
   } catch (error) {
     problems.push(`${where}: ${(error as Error).message.split('\n')[0]}`)
@@ -62,7 +83,7 @@ export function parseTask(text: string, where: string, problems: string[]): Task
   if (problems.length > before) return
   unknownKeys(raw, ['id', 'title', 'depends_on', 'acceptance', 'protected', 'timeout_minutes', 'verify_timeout_minutes'], where, problems)
   const { id, title, depends_on: deps = [], protected: globs = [], timeout_minutes: time = 20, verify_timeout_minutes: verify = 5 } = raw
-  if (!isText(id) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) problems.push(`${where}: "id" must use only a-z, 0-9 and single hyphens`)
+  if (!isText(id) || !NAME.test(id)) problems.push(`${where}: "id" must use only a-z, 0-9 and single hyphens`)
   if (!isText(title)) problems.push(`${where}: "title" is required`)
   if (!isTextList(deps)) problems.push(`${where}: "depends_on" must be a list of ids`)
   if (!isTextList(globs)) problems.push(`${where}: "protected" must be a list of globs`)
@@ -124,17 +145,102 @@ export function loadConfig(repo: string): Config {
   const problems: string[] = []
   const where = '.cadenza/config.yaml'
   const raw = existsSync(file) ? readYaml(readFileSync(file, 'utf8'), where, problems) : {}
-  unknownKeys(raw, ['concurrency', 'setup', 'base', 'model', 'permission_mode', 'allowed_tools', 'protected'], where, problems)
-  const { concurrency = 3, permission_mode: mode = 'acceptEdits', allowed_tools: tools, protected: globs = [] } = raw
+  unknownKeys(raw, ['concurrency', 'setup', 'base', 'protected', ...HARNESS_KEYS], where, problems)
+  const { concurrency = 3, protected: globs = [] } = raw
+  const harness = parseHarness(raw, repo, where, problems)
   if (!isPositive(concurrency) || !Number.isInteger(concurrency)) problems.push(`${where}: "concurrency" must be a whole number above 0`)
-  if (!isText(mode)) problems.push(`${where}: "permission_mode" must be text`)
-  if (tools !== undefined && !isTextList(tools)) problems.push(`${where}: "allowed_tools" must be a list`)
   if (!isTextList(globs)) problems.push(`${where}: "protected" must be a list of globs`)
-  for (const key of ['setup', 'base', 'model']) if (raw[key] !== undefined && !isText(raw[key])) problems.push(`${where}: "${key}" must be text`)
+  for (const key of ['setup', 'base']) if (raw[key] !== undefined && !isText(raw[key])) problems.push(`${where}: "${key}" must be text`)
   if (problems.length) throw new ValidationError(problems)
   return {
-    concurrency: concurrency as number, permissionMode: mode as string, protected: globs as string[],
-    setup: raw.setup as string | undefined, base: raw.base as string | undefined, model: raw.model as string | undefined,
-    allowedTools: tools as string[] | undefined,
+    concurrency: concurrency as number, protected: globs as string[], harness,
+    setup: raw.setup as string | undefined, base: raw.base as string | undefined,
   }
+}
+
+const HARNESS_KEYS = ['model', 'permission_mode', 'allowed_tools', 'settings', 'instructions', 'reviewer']
+
+function parseHarness(raw: Raw, folder: string, where: string, problems: string[]): Harness {
+  const { model, permission_mode: mode = 'acceptEdits', allowed_tools: tools, settings: settingsFile, instructions: source = 'project', reviewer } = raw
+  if (model !== undefined && !isText(model)) problems.push(`${where}: "model" must be text`)
+  if (!isText(mode)) problems.push(`${where}: "permission_mode" must be text`)
+  if (tools !== undefined && !isTextList(tools)) problems.push(`${where}: "allowed_tools" must be a list`)
+  const read = (key: string, file: unknown): string | undefined => {
+    if (!isText(file)) problems.push(`${where}: "${key}" must be a file path`)
+    else if (!existsSync(resolve(folder, file))) problems.push(`${where}: "${key}" file not found: ${file}`)
+    else return readFileSync(resolve(folder, file), 'utf8')
+  }
+  let settings: Raw | undefined
+  if (settingsFile !== undefined) {
+    const text = read('settings', settingsFile)
+    try {
+      const value: unknown = text === undefined ? undefined : JSON.parse(text)
+      if (isRecord(value)) settings = value
+      else if (text !== undefined) problems.push(`${where}: "settings" must contain a JSON object`)
+    } catch { problems.push(`${where}: "settings" is not valid JSON`) }
+  }
+  let instructions: Instructions = { source: 'project' }
+  if (source === 'none') instructions = { source }
+  else if (source !== 'project') instructions = { source: 'file', name: isText(source) ? basename(source) : '', text: read('instructions', source) ?? '' }
+  if (reviewer !== undefined) {
+    if (!isRecord(reviewer) || (reviewer.model !== undefined && !isText(reviewer.model))) problems.push(`${where}: "reviewer" must look like { model: opus }`)
+    else unknownKeys(reviewer, ['model'], `${where} reviewer`, problems)
+  }
+  return {
+    model: model as string | undefined, permissionMode: mode as string, allowedTools: tools as string[] | undefined,
+    settings, instructions, reviewer: reviewer as Harness['reviewer'],
+  }
+}
+
+const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+export function loadExperiment(file: string): Experiment {
+  if (!existsSync(file)) throw new ValidationError([`experiment file not found: ${file}`])
+  const problems: string[] = []
+  const where = basename(file)
+  const folder = dirname(file)
+  const raw = readYaml(readFileSync(file, 'utf8'), where, problems)
+  unknownKeys(raw, ['name', 'question', 'tasks', 'repetitions', 'concurrency', 'configs'], where, problems)
+  const { name, question, tasks: taskFolder, repetitions = 3, concurrency, configs } = raw
+  if (!isText(name)) problems.push(`${where}: "name" is required`)
+  if (question !== undefined && !isText(question)) problems.push(`${where}: "question" must be text`)
+  for (const [key, value] of Object.entries({ repetitions, concurrency }))
+    if (value !== undefined && (!isPositive(value) || !Number.isInteger(value))) problems.push(`${where}: "${key}" must be a whole number above 0`)
+  const harnesses: Record<string, Harness> = {}
+  if (!isRecord(configs) || Object.keys(configs).length < 2) problems.push(`${where}: "configs" needs at least two configurations`)
+  else for (const [id, value] of Object.entries(configs)) {
+    const place = `${where} ${id}`
+    if (!NAME.test(id)) problems.push(`${place}: names must use only a-z, 0-9 and single hyphens`)
+    if (value !== null && !isRecord(value)) { problems.push(`${place}: expected key: value pairs`); continue }
+    unknownKeys(value ?? {}, HARNESS_KEYS, place, problems)
+    harnesses[id] = parseHarness(value ?? {}, folder, place, problems)
+  }
+  const files = [resolve(file)]
+  if (isRecord(configs)) for (const c of Object.values(configs)) if (isRecord(c))
+    for (const f of [c.settings, c.instructions]) if (isText(f) && f !== 'project' && f !== 'none') files.push(resolve(folder, f))
+  let tasks: Task[] = []
+  if (!isText(taskFolder)) problems.push(`${where}: "tasks" must be the folder with the task files`)
+  else try {
+    tasks = loadTasks(resolve(folder, taskFolder))
+    files.push(...readdirSync(resolve(folder, taskFolder)).filter((f) => f.endsWith('.md')).map((f) => resolve(folder, taskFolder, f)))
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error
+    problems.push(...error.problems)
+  }
+  for (const task of tasks) if (task.dependsOn.length) problems.push(`${task.id}: "depends_on" is not allowed in a comparison; tasks must be independent`)
+  if (problems.length) throw new ValidationError(problems)
+  return { name: name as string, question: question as string | undefined, repetitions: repetitions as number, concurrency: concurrency as number | undefined, harnesses, tasks, files }
+}
+
+/** One task per execution. The order of configurations rotates, so none always runs first. */
+export function matrix(experiment: Pick<Experiment, 'harnesses' | 'repetitions' | 'tasks'>): Task[] {
+  const configs = Object.keys(experiment.harnesses)
+  const cells: Task[] = []
+  for (let repetition = 1; repetition <= experiment.repetitions; repetition++)
+    for (const [index, task] of experiment.tasks.entries())
+      for (let i = 0; i < configs.length; i++) {
+        const config = configs[(i + index + repetition) % configs.length]!
+        cells.push({ ...task, id: `${task.id}--${config}--${repetition}`, cell: { task: task.id, config, repetition } })
+      }
+  return cells
 }

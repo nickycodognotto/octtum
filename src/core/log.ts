@@ -1,21 +1,27 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentEvent, Usage } from './claude.ts'
-import type { Config, Task } from './tasks.ts'
+import type { Config, Harness, Task } from './tasks.ts'
 
 export type TaskStatus = 'queued' | 'preparing' | 'running' | 'verifying' | 'verified' | 'needs_human' | 'blocked' | 'cancelled'
+/** Why a task needs a person. Only 'criteria' says something about the agent's work. */
+export type Problem = 'criteria' | 'baseline' | 'setup' | 'conflict' | 'crash' | 'other'
+export type Role = 'dev' | 'reviewer'
+export type Comparison = { name: string; question?: string; repetitions: number; harnesses: Record<string, Harness>; hidden: string[] }
 export type CriterionResult = { name: string; command: string; ok: boolean; timedOut: boolean; output: string }
 
 export type EventBody =
-  | { type: 'run_created'; data: { tasks: Task[]; config: Config; base: string; baseSha: string } }
+  | { type: 'run_created'; data: { tasks: Task[]; config: Config; base: string; baseSha: string; comparison?: Comparison } }
   | { type: 'run_status'; data: { status: 'running' | 'paused' | 'finished'; reason?: string; until?: number } }
-  | { type: 'task_status'; data: { status: TaskStatus; reason?: string } }
+  | { type: 'task_status'; data: { status: TaskStatus; reason?: string; problem?: Problem } }
   | { type: 'prepared'; data: { startSha: string } }
+  | { type: 'restarted'; data: { reason: string } }
+  | { type: 'reviewed'; data: { findings?: string } }
   | { type: 'attempts_reset'; data: { message?: string } }
   | { type: 'attempt_started'; data: Record<string, never> }
-  | { type: 'agent'; data: AgentEvent }
-  | { type: 'agent_finished'; data: { outcome: string; usage: Usage; durationMs: number; message?: string } }
-  | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[] } }
+  | { type: 'agent'; data: AgentEvent & { role?: Role } }
+  | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string } }
+  | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[]; violations?: string[] } }
   | { type: 'warnings'; data: { warnings: string[] } }
 export type LoggedEvent = EventBody & { ts: string; run: string; task?: string; attempt?: number }
 
@@ -24,10 +30,18 @@ export type TaskState = {
   title: string
   status: TaskStatus
   reason?: string
+  problem?: Problem
   branch: string
   startSha?: string
   sessionId?: string
   model?: string
+  /** Resolved model names and versions reported by the sessions, reviewer included. */
+  models: string[]
+  versions: string[]
+  restarts: number
+  sessions: number
+  /** Attempts that changed protected files. */
+  violations: number
   /** Attempts finished in total, and in the current set (a human retry opens a new set). */
   attempts: number
   attemptsInSet: number
@@ -41,6 +55,15 @@ export type TaskState = {
   usage: Usage
   startedAt?: string
 }
+
+function freshTask(run: string, task: Task, restarts = 0): TaskState {
+  return {
+    id: task.id, title: task.title, status: 'queued', branch: `cadenza/${run}/${task.id}${restarts ? `--x${restarts + 1}` : ''}`,
+    attempts: 0, attemptsInSet: 0, passed: 0, total: task.acceptance.length, criteria: [], denied: [], warnings: [], workMs: 0,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, models: [], versions: [], restarts, sessions: 0, violations: 0,
+  }
+}
+
 export type RunState = {
   id: string
   status: 'running' | 'paused' | 'finished'
@@ -50,19 +73,16 @@ export type RunState = {
   baseSha: string
   config: Config
   definitions: Task[]
+  comparison?: Comparison
   tasks: Record<string, TaskState>
 }
 
 export function reduce(state: RunState | undefined, event: LoggedEvent): RunState {
   if (event.type === 'run_created') {
-    const { tasks, config, base, baseSha } = event.data
+    const { tasks, config, base, baseSha, comparison } = event.data
     return {
-      id: event.run, status: 'running', base, baseSha, config, definitions: tasks,
-      tasks: Object.fromEntries(tasks.map((t) => [t.id, {
-        id: t.id, title: t.title, status: 'queued', branch: `cadenza/${event.run}/${t.id}`, attempts: 0, attemptsInSet: 0,
-        passed: 0, total: t.acceptance.length, criteria: [], denied: [], warnings: [], workMs: 0,
-        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      } satisfies TaskState])),
+      id: event.run, status: 'running', base, baseSha, config, comparison, definitions: tasks,
+      tasks: Object.fromEntries(tasks.map((t) => [t.id, freshTask(event.run, t)])),
     }
   }
   if (!state) throw new Error('The event log does not start with run_created')
@@ -78,7 +98,11 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
     case 'task_status':
       task.status = event.data.status
       task.reason = event.data.reason
+      task.problem = event.data.problem
       if (event.data.status === 'preparing') task.startedAt ??= event.ts
+      break
+    case 'restarted':
+      state.tasks[task.id] = freshTask(event.run, state.definitions.find((d) => d.id === task.id)!, task.restarts + 1)
       break
     case 'prepared': task.startSha = event.data.startSha; break
     case 'attempts_reset':
@@ -88,8 +112,13 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
       break
     case 'agent':
       if (event.data.kind === 'session') {
-        task.sessionId = event.data.sessionId
-        task.model = event.data.model
+        task.sessions++
+        if (event.data.role !== 'reviewer') {
+          task.sessionId = event.data.sessionId
+          task.model = event.data.model
+        }
+        if (!task.models.includes(event.data.model)) task.models.push(event.data.model)
+        if (!task.versions.includes(event.data.version)) task.versions.push(event.data.version)
       }
       if (event.data.kind === 'denied' && !task.denied.includes(event.data.tool)) task.denied.push(event.data.tool)
       break
@@ -101,6 +130,7 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
       task.attempts++
       task.attemptsInSet++
       task.message = undefined
+      if (event.data.violations?.length) task.violations++
       task.criteria = event.data.criteria
       task.passed = event.data.criteria.filter((c) => c.ok).length
       break

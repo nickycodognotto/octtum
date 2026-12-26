@@ -7,7 +7,7 @@ import { Engine } from '../src/core/engine.ts'
 import type { LoggedEvent } from '../src/core/log.ts'
 import { loadConfig, loadTasks } from '../src/core/tasks.ts'
 
-export type Step = { write?: Record<string, string>; sleep?: number; limit?: boolean; resetsAt?: number; crash?: boolean; denied?: string }
+export type Step = { write?: Record<string, string>; sleep?: number; limit?: boolean; resetsAt?: number; crash?: boolean; denied?: string; result?: string }
 type Spec = { deps?: string[]; checks?: string[]; protected?: string[]; extra?: string; steps?: Step[] }
 
 process.env.CADENZA_CLAUDE = join(import.meta.dirname, 'fake-claude.mjs')

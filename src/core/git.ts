@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, isAbsolute, join, matchesGlob } from 'node:path'
+import { basename, dirname, isAbsolute, join, matchesGlob } from 'node:path'
 import { exec } from './exec.ts'
 
 export async function tryGit(cwd: string, ...args: string[]) {
@@ -57,6 +57,14 @@ export async function commitAll(cwd: string, message: string) {
   await git(cwd, 'add', '-A')
   if ((await tryGit(cwd, 'diff', '--cached', '--quiet')).ok) return
   await git(cwd, ...(await identity(cwd)), 'commit', '--no-verify', '-m', message)
+}
+
+/** Removes files from the branch before the agent starts. */
+export async function hideFiles(cwd: string, paths: string[], names: string[]) {
+  const all = (await git(cwd, 'ls-files', '-z')).split('\0').filter(Boolean)
+  const hidden = all.filter((f) => names.includes(basename(f)) || paths.some((p) => f === p || f.startsWith(`${p}/`)))
+  for (const file of hidden) rmSync(join(cwd, file), { force: true })
+  await commitAll(cwd, 'base')
 }
 
 /** Drops what test commands left behind. Only call it right after commitAll. */

@@ -1,7 +1,7 @@
 # Cadenza — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: spec 001 (runner, CLI) implemented. Specs 002-004 are drafts. Scope: ADR-012.
+Status: specs 001 (runner) and 002 (comparison) implemented, CLI only. Specs 003-004 are drafts. Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow).

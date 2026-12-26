@@ -1,17 +1,31 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { runAgent } from './claude.ts'
+import { existsSync, readdirSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { runAgent, type AgentResult } from './claude.ts'
 import { exec } from './exec.ts'
 import {
-  addWorktree, changedFiles, commitAll, discardChanges, git, head, ignoreLocally, isDirty, matching, mergeBranch, restoreFiles, testSetupChanges, tryGit,
+  addWorktree, changedFiles, commitAll, discardChanges, git, head, hideFiles, ignoreLocally, isDirty, matching, mergeBranch, restoreFiles, testSetupChanges, tryGit,
 } from './git.ts'
-import { RunLog, type CriterionResult, type LoggedEvent, type RunState, type TaskStatus } from './log.ts'
-import type { Config, Task } from './tasks.ts'
+import { RunLog, type Comparison, type CriterionResult, type LoggedEvent, type Problem, type Role, type RunState, type TaskStatus } from './log.ts'
+import type { Config, Harness, Task } from './tasks.ts'
 
 export const MAX_ATTEMPTS = 3
+const MAX_CRASH_RESTARTS = 2
+/** Most agent sessions one task can use: attempts, plus the review and the pass that answers it. */
+export const maxSessions = (harness: Harness) => MAX_ATTEMPTS + (harness.reviewer ? 2 : 0)
+const NO_FINDINGS = 'NO FINDINGS'
+const READ_ONLY = ['Read', 'Glob', 'Grep']
+const INTERRUPTED = 'The work was interrupted. Check the current state of the files and finish the task.'
 
 /** The task cannot go on without a person. The message says why. */
-class NeedsHuman extends Error {}
+class NeedsHuman extends Error {
+  problem: Problem
+  constructor(problem: Problem, message: string) {
+    super(message)
+    this.problem = problem
+  }
+}
+/** A measured execution was disturbed and has to begin again from the base commit. */
+class Restart extends Error {}
 /** The run is stopping, or the task was cancelled. */
 class Stopped extends Error {}
 
@@ -33,7 +47,7 @@ export class Engine {
     this.log = log
   }
 
-  static async create(repo: string, tasks: Task[], config: Config, onEvent?: (e: LoggedEvent) => void): Promise<Engine> {
+  static async create(repo: string, tasks: Task[], config: Config, onEvent?: (e: LoggedEvent) => void, comparison?: Comparison): Promise<Engine> {
     const base = config.base ?? ((await tryGit(repo, 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim() || 'HEAD')
     const baseSha = await git(repo, 'rev-parse', '--verify', `${base}^{commit}`)
     await ignoreLocally(repo)
@@ -43,22 +57,27 @@ export class Engine {
     const log = new RunLog(repo, run)
     log.onEvent = onEvent
     log.lock()
-    log.append({ type: 'run_created', data: { tasks, config, base, baseSha } })
+    log.append({ type: 'run_created', data: { tasks, config, base, baseSha, comparison } })
     return new Engine(repo, log)
   }
 
-  /** Opens an existing run. Work interrupted by a crash or Ctrl+C goes back to the queue. */
+  /** Opens an existing run. Interrupted work goes back to the queue; in a comparison it starts over. */
   static open(repo: string, run: string, onEvent?: (e: LoggedEvent) => void): Engine {
     new RunLog(repo, run).lockIfExists()
     const log = RunLog.open(repo, run)
     log.onEvent = onEvent
     const engine = new Engine(repo, log)
-    for (const task of Object.values(log.state.tasks)) if (IN_PROGRESS.includes(task.status)) engine.setStatus(task.id, 'queued')
+    for (const { id, status, problem } of Object.values(log.state.tasks)) {
+      const interrupted = IN_PROGRESS.includes(status)
+      const notMeasured = status === 'needs_human' && problem !== 'criteria'
+      if (log.state.comparison && (interrupted || notMeasured)) log.append({ type: 'restarted', data: { reason: 'run resumed' } }, id)
+      else if (interrupted) engine.setStatus(id, 'queued')
+    }
     return engine
   }
 
   get state(): RunState { return this.log.state }
-  worktree(id: string) { return join(this.repo, '.worktrees', this.log.run, id) }
+  worktree(id: string) { return join(this.repo, '.worktrees', this.log.run, basename(this.task(id).branch)) }
   close() { this.log.unlock() }
 
   /** Runs until nothing else can start. */
@@ -109,7 +128,12 @@ export class Engine {
     this.pump()
   }
 
+  private refuseInComparison() {
+    if (this.state.comparison) throw new Error('This is a comparison. Human help would change its result; use "cadenza resume" to repeat executions that were not measured.')
+  }
+
   retry(id: string, message?: string) {
+    this.refuseInComparison()
     const task = this.task(id)
     if (task.status !== 'needs_human' && task.status !== 'cancelled') throw new Error(`${id} is ${task.status}; only a task that needs you can be retried`)
     this.log.append({ type: 'attempts_reset', data: { message } }, id)
@@ -119,11 +143,12 @@ export class Engine {
 
   /** Re-runs only the criteria, on whatever a person left in the worktree. */
   async verify(id: string): Promise<boolean> {
+    this.refuseInComparison()
     const state = this.task(id)
     const task = this.definition(id)
     if (!ENDED_BADLY.includes(state.status) || !state.startSha || !existsSync(this.worktree(id)))
       throw new Error(`${id} is ${state.status} and has no finished work to verify`)
-    const previous = state.reason
+    const { reason: previous, problem } = state
     this.setStatus(id, 'verifying')
     const cwd = this.worktree(id)
     await this.onOwnBranch(id)
@@ -132,7 +157,7 @@ export class Engine {
     const ok = criteria.every((c) => c.ok)
     this.log.append({ type: 'attempt_finished', data: { ok, reason: ok ? undefined : 'failed again', sha: await head(cwd), criteria } }, id)
     if (ok) await this.warn(task)
-    this.setStatus(id, ok ? 'verified' : 'needs_human', ok ? undefined : previous)
+    this.setStatus(id, ok ? 'verified' : 'needs_human', ok ? undefined : previous, ok ? undefined : problem)
     return ok
   }
 
@@ -146,8 +171,12 @@ export class Engine {
 
   private definition(id: string) { return this.state.definitions.find((t) => t.id === id)! }
 
-  private setStatus(id: string, status: TaskStatus, reason?: string) {
-    this.log.append({ type: 'task_status', data: { status, reason } }, id)
+  private harness(task: Task): Harness {
+    return (task.cell && this.state.comparison?.harnesses[task.cell.config]) ?? this.state.config.harness
+  }
+
+  private setStatus(id: string, status: TaskStatus, reason?: string, problem?: Problem) {
+    this.log.append({ type: 'task_status', data: { status, reason, problem } }, id)
   }
 
   private wakeAll() { for (const wake of this.wake.splice(0)) wake() }
@@ -192,15 +221,30 @@ export class Engine {
     const done = this.execute(task, slot, abort.signal)
       .catch((error: Error) => {
         if (error instanceof Stopped || abort.signal.aborted) return
+        if (error instanceof Restart) {
+          this.log.append({ type: 'restarted', data: { reason: error.message } }, task.id)
+          return
+        }
         const denied = this.task(task.id).denied
         const hint = denied.length ? ` (denied tools: ${denied.join(', ')})` : ''
-        this.setStatus(task.id, 'needs_human', error.message + hint)
+        this.setStatus(task.id, 'needs_human', error.message + hint, error instanceof NeedsHuman ? error.problem : 'other')
       })
+      .then(() => this.dropMeasuredWorktree(task))
       .then(() => {
         this.active.delete(task.id)
         this.pump()
       })
     this.active.set(task.id, { slot, abort, done })
+  }
+
+  /** A comparison has too many worktrees to keep. Everything in a measured one is on its branch. */
+  private async dropMeasuredWorktree(task: Task) {
+    const { status, problem } = this.task(task.id)
+    if (!task.cell || !(status === 'verified' || (status === 'needs_human' && problem === 'criteria'))) return
+    const cwd = this.worktree(task.id)
+    try {
+      if (!(await isDirty(cwd))) await this.exclusive(() => git(this.repo, 'worktree', 'remove', '--force', cwd))
+    } catch { /* only disk space is lost; "cadenza clean" can remove it later */ }
   }
 
   /** Git locks shared files when worktrees are created, so those steps run one at a time. */
@@ -220,19 +264,23 @@ export class Engine {
     let resumePrompt: string | undefined
     const state = this.task(task.id)
     if (state.message) resumePrompt = `A person reviewed your work on this task and says:\n\n${state.message}\n\nContinue.`
-    else if (state.sessionId) resumePrompt = 'The work was interrupted. Check the current state of the files and finish the task.'
+    else if (state.sessionId) resumePrompt = INTERRUPTED
 
     while (this.task(task.id).attemptsInSet < MAX_ATTEMPTS) {
       await this.whileRunning(guard)
       this.setStatus(task.id, 'running')
       this.log.append({ type: 'attempt_started', data: {} }, task.id)
-      const timedOut = (await this.agent(task, resumePrompt, signal, guard)) === 'timeout'
-      guard()
+      const first = this.task(task.id).attempts === 0
+      let timedOut = (await this.dev(task, resumePrompt, signal, guard)) === 'timeout'
+      if (first && !timedOut && this.harness(task).reviewer) {
+        const findings = await this.review(task, cwd, signal, guard)
+        if (findings) timedOut = (await this.dev(task, `A reviewer read your changes and says:\n\n${findings}\n\nAddress what is right, and finish.`, signal, guard)) === 'timeout'
+      }
 
       this.setStatus(task.id, 'verifying')
-      const { reason, criteria } = await this.check(task, cwd, slot, signal, timedOut)
+      const { reason, criteria, violations } = await this.check(task, cwd, slot, signal, timedOut)
       guard()
-      this.log.append({ type: 'attempt_finished', data: { ok: !reason, reason, sha: await head(cwd), criteria } }, task.id)
+      this.log.append({ type: 'attempt_finished', data: { ok: !reason, reason, sha: await head(cwd), criteria, violations } }, task.id)
       if (!reason) {
         await this.warn(task)
         this.setStatus(task.id, 'verified')
@@ -242,7 +290,7 @@ export class Engine {
         `\nCriterion "${c.name}" failed.\nCommand: ${c.command}\n${c.timedOut ? 'It did not finish in time.\n' : ''}Last output:\n${c.output.slice(-4000)}`).join('\n')}\n\nFix the cause and finish.`
       this.lastReason.set(task.id, reason)
     }
-    throw new NeedsHuman(`${this.lastReason.get(task.id) ?? 'criteria not met'} after ${this.task(task.id).attemptsInSet} attempts`)
+    throw new NeedsHuman('criteria', `${this.lastReason.get(task.id) ?? 'criteria not met'} after ${this.task(task.id).attemptsInSet} attempts`)
   }
   private lastReason = new Map<string, string>()
 
@@ -255,16 +303,20 @@ export class Engine {
       if (!first) return
       for (const dep of task.dependsOn) {
         const conflict = await mergeBranch(cwd, this.task(dep).branch)
-        if (conflict) throw new NeedsHuman(`the branches of its dependencies conflict (${dep})`)
+        if (conflict) throw new NeedsHuman('conflict', `the branches of its dependencies conflict (${dep})`)
       }
     })
+    if (first && task.cell) {
+      const instructions = this.harness(task).instructions.source === 'project' ? [] : ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']
+      await hideFiles(cwd, ['.cadenza', ...this.state.comparison!.hidden], instructions)
+    }
     if (signal.aborted) throw new Stopped()
     const startSha = state.startSha ?? (await head(cwd))
     const setup = this.state.config.setup
     if (setup) {
       const result = await this.shell(setup, cwd, slot, 15, signal)
       if (signal.aborted) throw new Stopped()
-      if (result.code !== 0) throw new NeedsHuman(`setup failed: ${lastLine(result.output)}`)
+      if (result.code !== 0) throw new NeedsHuman('setup', `setup failed: ${lastLine(result.output)}`)
     }
     if (!first) return
     this.setStatus(task.id, 'verifying')
@@ -272,34 +324,79 @@ export class Engine {
     if (signal.aborted) throw new Stopped()
     await discardChanges(cwd)
     this.log.append({ type: 'prepared', data: { startSha } }, task.id)
-    if (baseline.every((c) => c.ok)) throw new NeedsHuman('the criteria already pass before any work, so they prove nothing')
+    if (baseline.every((c) => c.ok)) throw new NeedsHuman('baseline', 'the criteria already pass before any work, so they prove nothing')
   }
 
-  /** Runs the agent to the end of its turn. Usage limits and one crash do not count as attempts. */
-  private async agent(task: Task, resumePrompt: string | undefined, signal: AbortSignal, guard: () => void): Promise<'done' | 'timeout'> {
-    const { config } = this.state
-    const commands = [...task.acceptance.map((c) => c.command), ...(config.setup ? [config.setup] : [])]
-    const allowedTools = config.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]
+  private async dev(task: Task, prompt: string | undefined, signal: AbortSignal, guard: () => void) {
+    const harness = this.harness(task)
+    const { setup } = this.state.config
+    const commands = [...task.acceptance.map((c) => c.command), ...(setup ? [setup] : [])]
+    const allowedTools = harness.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]
+    const result = await this.session(task, 'dev', signal, guard, (interrupted) => {
+      const next = prompt ?? (interrupted ? INTERRUPTED : undefined)
+      const resume = next ? this.task(task.id).sessionId : undefined
+      return {
+        model: harness.model, permissionMode: harness.permissionMode, allowedTools, settings: harness.settings, resume,
+        prompt: resume ? next! : firstPrompt(task) + (next ? `\n\n${next}` : ''),
+      }
+    })
+    return result.outcome
+  }
+
+  /** A second session reads the diff. It has no tool that writes, and anything it still changed is undone. */
+  private async review(task: Task, cwd: string, signal: AbortSignal, guard: () => void): Promise<string | undefined> {
+    await this.onOwnBranch(task.id)
+    await commitAll(cwd, `${task.title}\n\nCadenza task ${task.id}, before review`)
+    const sha = await head(cwd)
+    const diff = await git(cwd, 'diff', this.task(task.id).startSha!, 'HEAD')
+    const shown = diff.length > MAX_DIFF ? `${diff.slice(0, MAX_DIFF)}\n[cut: read the files for the rest]` : diff
+    const result = await this.session(task, 'reviewer', signal, guard, () => ({
+      model: this.harness(task).reviewer!.model, permissionMode: 'dontAsk', allowedTools: READ_ONLY, onlyTools: READ_ONLY,
+      prompt: `Review the changes made for this task. You cannot edit files.\n\n# ${task.title}\n\n${task.body}\n\n## Done means\n${criteriaList(task)
+      }\n\n## Changes\n${shown || '(no changes)'}\n\nList only problems that make the result wrong or incomplete, each with the file and what to do. If there are none, answer exactly: ${NO_FINDINGS}`,
+    }))
+    if ((await isDirty(cwd)) || (await head(cwd)) !== sha) {
+      await git(cwd, 'reset', '--hard', '--quiet', sha)
+      await discardChanges(cwd)
+    }
+    const text = result.outcome === 'done' ? result.message?.trim() : undefined
+    const findings = text && !text.includes(NO_FINDINGS) ? text.slice(0, 20_000) : undefined
+    this.log.append({ type: 'reviewed', data: { findings } }, task.id)
+    return findings
+  }
+
+  /**
+   * Runs one agent session to the end of its turn. A usage limit pauses the run and does not count as an attempt;
+   * neither does a first crash. In a comparison both start the execution over instead.
+   */
+  private async session(
+    task: Task, role: Role, signal: AbortSignal, guard: () => void,
+    request: (interrupted: boolean) => Pick<Parameters<typeof runAgent>[0], 'model' | 'permissionMode' | 'allowedTools' | 'onlyTools' | 'settings' | 'resume' | 'prompt'>,
+  ): Promise<AgentResult> {
     let crashed = false
-    for (let prompt = resumePrompt; ;) {
-      const session = prompt ? this.task(task.id).sessionId : undefined
+    for (let interrupted = false; ; interrupted = true) {
       const result = await runAgent({
-        cwd: this.worktree(task.id), model: config.model, permissionMode: config.permissionMode, allowedTools, signal,
-        prompt: session ? prompt! : firstPrompt(task) + (prompt ? `\n\n${prompt}` : ''), resume: session,
-        timeoutMs: task.timeoutMinutes * 60_000, rawLog: join(this.log.dir, `${task.id}.${this.task(task.id).attempts + 1}.raw.jsonl`),
-        onEvent: (event) => this.log.append({ type: 'agent', data: event }, task.id),
+        ...request(interrupted), cwd: this.worktree(task.id), instructions: this.harness(task).instructions, signal,
+        timeoutMs: task.timeoutMinutes * 60_000,
+        rawLog: join(this.log.dir, `${basename(this.task(task.id).branch)}.${this.task(task.id).attempts + 1}.${role}.raw.jsonl`),
+        onEvent: (event) => this.log.append({ type: 'agent', data: { ...event, role } }, task.id),
       })
-      this.log.append({ type: 'agent_finished', data: { outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message } }, task.id)
+      this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000) } }, task.id)
       guard()
-      if (result.outcome === 'done' || result.outcome === 'timeout') return result.outcome
+      if (result.outcome === 'done' || result.outcome === 'timeout') return result
       if (result.outcome === 'limit') {
         this.pause('Claude Code usage limit reached', result.resetsAt ? result.resetsAt * 1000 + 5000 : undefined)
         await this.whileRunning(guard)
-      } else {
-        if (crashed) throw new NeedsHuman(`Claude Code failed twice: ${lastLine(result.message ?? '')}`)
-        crashed = true
+        if (task.cell) throw new Restart('usage limit')
+        continue
       }
-      prompt ??= 'The work was interrupted. Check the current state of the files and finish the task.'
+      const message = lastLine(result.message ?? '')
+      if (task.cell) {
+        if (this.task(task.id).restarts < MAX_CRASH_RESTARTS) throw new Restart(`Claude Code failed: ${message}`)
+        throw new NeedsHuman('crash', `Claude Code kept failing: ${message}`)
+      }
+      if (crashed) throw new NeedsHuman('crash', `Claude Code failed twice: ${message}`)
+      crashed = true
     }
   }
 
@@ -313,10 +410,10 @@ export class Engine {
 
   private async onOwnBranch(id: string) {
     const current = (await tryGit(this.worktree(id), 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim()
-    if (current !== this.task(id).branch) throw new NeedsHuman(`the worktree is no longer on its branch ${this.task(id).branch}`)
+    if (current !== this.task(id).branch) throw new NeedsHuman('criteria', `the worktree is no longer on its branch ${this.task(id).branch}`)
   }
 
-  private async check(task: Task, cwd: string, slot: number, signal: AbortSignal, timedOut: boolean): Promise<{ reason?: string; criteria: CriterionResult[] }> {
+  private async check(task: Task, cwd: string, slot: number, signal: AbortSignal, timedOut: boolean): Promise<{ reason?: string; criteria: CriterionResult[]; violations?: string[] }> {
     const startSha = this.task(task.id).startSha!
     await this.onOwnBranch(task.id)
     await commitAll(cwd, `${task.title}\n\nCadenza task ${task.id}`)
@@ -324,7 +421,7 @@ export class Engine {
     if (touched.length) {
       // Restored so that a later check cannot pass with altered tests.
       await restoreFiles(cwd, startSha, touched)
-      return { reason: `protected files were changed: ${touched.join(', ')}. They were restored; leave them as they are.`, criteria: [] }
+      return { reason: `protected files were changed: ${touched.join(', ')}. They were restored; leave them as they are.`, criteria: [], violations: touched }
     }
     if (timedOut) return { reason: `the agent did not finish in ${task.timeoutMinutes} minutes`, criteria: [] }
     const criteria = await this.runCriteria(task, cwd, slot, signal)
@@ -365,9 +462,9 @@ export class Engine {
   async clean(): Promise<{ removed: string[]; kept: string[] }> {
     const removed: string[] = []
     const kept: string[] = []
-    for (const { id } of this.state.definitions) {
-      const path = this.worktree(id)
-      if (!existsSync(path)) continue
+    const folder = join(this.repo, '.worktrees', this.log.run)
+    for (const id of existsSync(folder) ? readdirSync(folder).sort() : []) {
+      const path = join(folder, id)
       if (await isDirty(path)) { kept.push(id); continue }
       // --force is needed for ignored files such as node_modules.
       await git(this.repo, 'worktree', 'remove', '--force', path)
@@ -377,10 +474,11 @@ export class Engine {
   }
 }
 
+const MAX_DIFF = 100_000
+const criteriaList = (task: Task) => task.acceptance.map((c) => `- ${c.name}: \`${c.command}\``).join('\n')
 const lastLine = (text: string) => text.trim().split('\n').at(-1)?.slice(0, 300) ?? ''
 
 function firstPrompt(task: Task): string {
   const globs = task.protected.length ? `\nDo not change files matching: ${task.protected.join(', ')}.` : ''
-  return `# ${task.title}\n\n${task.body}\n\n## Done means\nThese commands succeed in this folder:\n${
-    task.acceptance.map((c) => `- ${c.name}: \`${c.command}\``).join('\n')}\n\nWork only inside this folder. Do not create branches; your changes are committed for you.${globs}`
+  return `# ${task.title}\n\n${task.body}\n\n## Done means\nThese commands succeed in this folder:\n${criteriaList(task)}\n\nWork only inside this folder. Do not create branches; your changes are committed for you.${globs}`
 }
