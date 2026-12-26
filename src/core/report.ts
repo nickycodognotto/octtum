@@ -13,6 +13,7 @@ export type Execution = {
   attempts: number
   workMs: number
   usage: Usage
+  costUsd: number
   violations: number
   models: string[]
   versions: string[]
@@ -79,7 +80,7 @@ export function buildResults(state: RunState, repo: string): Results {
     const outcome = t.status === 'verified' ? 'verified' : t.status === 'needs_human' && t.problem === 'criteria' ? 'failed' : 'not_measured'
     const failed = t.criteria.find((c) => !c.ok)
     return {
-      task: d.cell!.task, config: d.cell!.config, repetition: d.cell!.repetition, outcome, peeked: t.peeked, attempts: t.attempts, workMs: t.workMs, usage: t.usage, violations: t.violations, models: t.models, versions: t.versions,
+      task: d.cell!.task, config: d.cell!.config, repetition: d.cell!.repetition, outcome, peeked: t.peeked, attempts: t.attempts, workMs: t.workMs, usage: t.usage, costUsd: Object.values(t.costs ?? {}).reduce((a, b) => a + b, 0), violations: t.violations, models: t.models, versions: t.versions,
       warnings: t.warnings, reason: outcome === 'verified' ? undefined : (t.reason ?? t.status),
       excerpt: outcome === 'failed' && failed ? failed.output.trim().split('\n').slice(-12).join('\n').slice(-1200) : undefined,
     }
@@ -107,12 +108,14 @@ export function measure(executions: Execution[]) {
   return {
     measured: done.length, verified: verified.length, first: verified.filter((e) => e.attempts === 1).length,
     medianMs: median(done.map((e) => e.workMs)), medianTokens: median(done.map((e) => total(e.usage))),
+    cost: done.reduce((n, e) => n + e.costUsd, 0),
     medianOutput: median(done.map((e) => e.usage.output)), violations: done.reduce((n, e) => n + e.violations, 0),
   }
 }
 
 const count = (n: number, of: number) => (of ? `${n} of ${of} (${Math.round((n / of) * 100)}%)` : 'not measured')
 const time = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s` }
+const usd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`
 const amount = (n: number) => (n < 1000 ? String(Math.round(n)) : n < 1e6 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`)
 
 type Table = { head: string[]; rows: string[][]; bars?: (number[] | undefined)[] }
@@ -135,6 +138,8 @@ function sections(r: Results): Section[] {
     row('Median working time', (m) => m.medianMs, (m) => time(m.medianMs)),
     row('Median tokens, cache included', (m) => m.medianTokens, (m) => amount(m.medianTokens)),
     row('Median output tokens', (m) => m.medianOutput, (m) => amount(m.medianOutput)),
+    row('Estimated cost, mean per execution', (m) => m.cost / (m.measured || 1), (m) => usd(m.cost / m.measured)),
+    row('Estimated cost per verified execution', (m) => (m.verified ? m.cost / m.verified : 0), (m) => (m.verified ? usd(m.cost / m.verified) : 'none verified')),
     row('Attempts that changed protected files', (m) => m.violations, (m) => String(m.violations)),
   ]
   const keys = Object.keys(r.configs[ids[0]!]!)
@@ -147,6 +152,7 @@ function sections(r: Results): Section[] {
     `Run on ${r.date} with Claude Code ${unique(r.executions.flatMap((e) => e.versions))}. Models reported: ${unique(r.executions.flatMap((e) => e.models))}.`,
     `Base commit ${r.baseSha.slice(0, 10)}, up to ${r.concurrency} executions at once. Working time counts agent sessions only, not queueing or the acceptance commands.`,
   ]
+  limits.push('Cost is the estimate Claude Code gives at API list prices, reviewer included. A subscription is not billed that way. A session stopped by its time limit may be missing from it.')
   if (ids.some((id) => r.configs[id]!.Reviewer !== 'none')) limits.push('A configuration with a reviewer also gives the dev an extra pass. Compare reviewers with each other to separate the two effects.')
   if (r.hiddenTests) {
     const peeked = r.executions.filter((e) => e.peeked).length

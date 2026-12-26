@@ -20,7 +20,7 @@ export type EventBody =
   | { type: 'attempts_reset'; data: { message?: string } }
   | { type: 'attempt_started'; data: Record<string, never> }
   | { type: 'agent'; data: AgentEvent & { role?: Role } }
-  | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string } }
+  | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string; sessionId?: string; sessionCostUsd?: number } }
   | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[]; violations?: string[] } }
   | { type: 'warnings'; data: { warnings: string[] } }
 export type LoggedEvent = EventBody & { ts: string; run: string; task?: string; attempt?: number }
@@ -55,6 +55,8 @@ export type TaskState = {
   warnings: string[]
   workMs: number
   usage: Usage
+  /** Latest cost total reported by each session; see AgentResult.sessionCostUsd. */
+  costs: Record<string, number>
   startedAt?: string
 }
 
@@ -64,7 +66,7 @@ function freshTask(run: string, task: Task, restarts = 0): TaskState {
   return {
     id: task.id, title: task.title, status: 'queued', branch: `cadenza/${run}/${task.cell?.slug ?? task.id}${restarts ? `--x${restarts + 1}` : ''}`,
     attempts: 0, attemptsInSet: 0, passed: 0, total: task.acceptance.length, criteria: [], denied: [], warnings: [], workMs: 0,
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, models: [], versions: [], restarts, sessions: 0, violations: 0, peeked: false,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costs: {}, models: [], versions: [], restarts, sessions: 0, violations: 0, peeked: false,
   }
 }
 
@@ -129,6 +131,7 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
       break
     case 'agent_finished':
       task.workMs += event.data.durationMs
+      if (event.data.sessionId && event.data.sessionCostUsd !== undefined) task.costs[event.data.sessionId] = event.data.sessionCostUsd
       for (const key of Object.keys(task.usage) as (keyof Usage)[]) task.usage[key] += event.data.usage[key]
       break
     case 'attempt_finished':

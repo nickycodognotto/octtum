@@ -1,17 +1,19 @@
-# Is a reviewer worth it?
+# Can a cheap dev with a good reviewer match a more expensive dev?
 
-Does a reviewer improve a Sonnet dev enough to justify its cost, and does it need to be Opus?
+Haiku alone, Haiku reviewed by Opus, and Sonnet alone, on the same five tasks.
 
-Status: ready for the pilot. No results yet.
+Status: pilots done, ready for the final run. No final results yet.
 
 - Tasks, hidden tests and `experiment/experiment.yaml` are in the `cadenza-demo` repository (a small booking API).
 - `reference/` has one solution per task, kept away from the agents' repository. They prove that every task can be
   solved.
+- `pilots/` keeps the reports of the pilots. Pilot 1 asked whether a reviewer improves a Sonnet dev: all 15
+  executions passed at the first attempt in every configuration, so the question was changed.
 
 ## Rehearse without quota
 In a clone of `cadenza-demo`:
 
-    CADENZA_CLAUDE=<cadenza>/experiments/is-a-reviewer-worth-it/reference-agent.mjs cadenza compare experiment/pilot.yaml --yes
+    CADENZA_CLAUDE=<cadenza>/experiments/cheap-dev-good-reviewer/reference-agent.mjs cadenza compare experiment/pilot.yaml --yes
 
 Every execution must be verified.
 

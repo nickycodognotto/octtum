@@ -1,0 +1,410 @@
+{
+  "name": "pilot",
+  "question": "Does a reviewer improve a Sonnet dev enough to justify its cost, and does it need to be Opus?",
+  "run": "20261226023930",
+  "date": "2026-12-26",
+  "baseSha": "62e1f5af9650349dcec96b0e8f0eae9743fcfb13",
+  "repetitions": 1,
+  "concurrency": 3,
+  "hiddenTests": true,
+  "configs": {
+    "solo": {
+      "Dev": "sonnet",
+      "Reviewer": "none",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "reviewed-sonnet": {
+      "Dev": "sonnet",
+      "Reviewer": "sonnet",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "reviewed-opus": {
+      "Dev": "sonnet",
+      "Reviewer": "opus",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    }
+  },
+  "tasks": [
+    {
+      "id": "booking-owner",
+      "title": "Give every booking an owner"
+    },
+    {
+      "id": "csv-export",
+      "title": "Export a month of bookings as CSV"
+    },
+    {
+      "id": "day-listing",
+      "title": "Bookings appear on the wrong day"
+    },
+    {
+      "id": "login-limit",
+      "title": "Limit failed logins"
+    },
+    {
+      "id": "overlap",
+      "title": "Refuse overlapping bookings"
+    }
+  ],
+  "executions": [
+    {
+      "task": "booking-owner",
+      "config": "reviewed-sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 90778,
+      "usage": {
+        "input": 20,
+        "output": 14585,
+        "cacheRead": 222708,
+        "cacheWrite": 51762
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "reviewed-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 106959,
+      "usage": {
+        "input": 18,
+        "output": 16112,
+        "cacheRead": 192438,
+        "cacheWrite": 58222
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "solo",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 79646,
+      "usage": {
+        "input": 14,
+        "output": 13474,
+        "cacheRead": 209865,
+        "cacheWrite": 40004
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "reviewed-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 88047,
+      "usage": {
+        "input": 16,
+        "output": 13043,
+        "cacheRead": 178412,
+        "cacheWrite": 47337
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "solo",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 56756,
+      "usage": {
+        "input": 14,
+        "output": 10057,
+        "cacheRead": 196754,
+        "cacheWrite": 28350
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "reviewed-sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 78447,
+      "usage": {
+        "input": 22,
+        "output": 12314,
+        "cacheRead": 271652,
+        "cacheWrite": 43235
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "solo",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 56076,
+      "usage": {
+        "input": 14,
+        "output": 8827,
+        "cacheRead": 180454,
+        "cacheWrite": 24625
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "reviewed-sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 63538,
+      "usage": {
+        "input": 16,
+        "output": 9860,
+        "cacheRead": 149642,
+        "cacheWrite": 35515
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "reviewed-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 67102,
+      "usage": {
+        "input": 16,
+        "output": 10271,
+        "cacheRead": 151693,
+        "cacheWrite": 36820
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "reviewed-sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 50785,
+      "usage": {
+        "input": 16,
+        "output": 8108,
+        "cacheRead": 148280,
+        "cacheWrite": 32213
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "reviewed-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 52716,
+      "usage": {
+        "input": 16,
+        "output": 8124,
+        "cacheRead": 171787,
+        "cacheWrite": 30988
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "solo",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 46073,
+      "usage": {
+        "input": 12,
+        "output": 7706,
+        "cacheRead": 142771,
+        "cacheWrite": 22621
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "reviewed-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 40399,
+      "usage": {
+        "input": 20,
+        "output": 5864,
+        "cacheRead": 210689,
+        "cacheWrite": 44126
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "solo",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 30056,
+      "usage": {
+        "input": 12,
+        "output": 4477,
+        "cacheRead": 149407,
+        "cacheWrite": 19050
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "reviewed-sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 45612,
+      "usage": {
+        "input": 20,
+        "output": 6447,
+        "cacheRead": 200238,
+        "cacheWrite": 36050
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    }
+  ]
+}

@@ -385,7 +385,7 @@ export class Engine {
         rawLog: join(this.log.dir, `${basename(this.task(task.id).branch)}.${this.task(task.id).attempts + 1}.${role}.raw.jsonl`),
         onEvent: (event) => this.log.append({ type: 'agent', data: { ...event, role } }, task.id),
       })
-      this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000) } }, task.id)
+      this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000), sessionId: result.sessionId, sessionCostUsd: result.sessionCostUsd } }, task.id)
       guard()
       if (result.outcome === 'done' || result.outcome === 'timeout') return result
       if (result.outcome === 'limit') {

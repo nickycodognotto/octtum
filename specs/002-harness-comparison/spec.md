@@ -60,6 +60,7 @@ keys do not apply here, so that each configuration is fully described in the exp
 ## Metrics, per configuration and per task
 Verified rate (after all attempts) and at first attempt; median working time (without queue or usage-limit
 pauses); tokens (input, output, cache), reviewer included;
+cost estimated by Claude Code at list prices, per execution and per verified execution;
 attempts that changed protected files. (Needing a human is the same as not verified here.)
 
 ## Report

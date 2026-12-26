@@ -37,4 +37,4 @@ if (step.limit) {
   process.exit(1)
 }
 if (step.crash) process.exit(3)
-say({ type: 'result', subtype: 'success', is_error: false, result: step.result ?? 'ok', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } })
+say({ type: 'result', subtype: 'success', is_error: false, result: step.result ?? 'ok', total_cost_usd: 0.5 * (n + 1), usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } })

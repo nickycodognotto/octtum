@@ -61,6 +61,8 @@ test('findings go back to the dev once, before the first check, and reviewer edi
   assert.match(p.calls('a--reviewed--1.review')[0]!.prompt, /half\.txt/)
   assert.equal(p.git('ls-tree', '-r', '--name-only', cell.branch).includes('sneaky.txt'), false)
   assert.equal(cell.usage.input, 30)
+  // The dev session reports 0.5 and then 1 in total; the reviewer session 0.5.
+  assert.deepEqual(cell.costs, { 'session-a--reviewed--1': 1, 'session-a--reviewed--1.review': 0.5 })
 })
 
 test('a crash or a usage limit starts the execution over and does not count its usage', async (t) => {
@@ -150,6 +152,7 @@ test('the report adds up, says what failed and hides the machine', async (t) => 
   const solo = measure(results.executions.filter((e) => e.config === 'solo'))
   assert.deepEqual([solo.measured, solo.verified], [3, 0])
   assert.match(read('report.md'), /\| Verified \| 0 of 3 \(0%\) \| 3 of 3 \(100%\) \|/)
+  assert.match(read('report.md'), /per execution \| \$1\.50 \| \$1\.00 \|[\s\S]*per verified execution \| none verified \| \$1\.00 \|/)
   assert.match(read('report.md'), /a, solo, repetition 1\n\nfailed: check 1 after 3 attempts/)
   for (const f of ['results.json', 'report.md', 'report.html']) {
     for (const secret of [p.repo, homedir(), 'hunter22', 'sk-abcdef', 'me@example.com']) assert.equal(read(f).includes(secret), false, `${f} has ${secret}`)

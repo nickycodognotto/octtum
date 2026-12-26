@@ -1,6 +1,6 @@
 # 003 - Demo repository and experiment
 
-Status: Approved (2026-12-25), ready for the pilot · Depends on: 001, 002
+Status: Approved (2026-12-25), pilots done, ready for the final run · Depends on: 001, 002
 
 ## Goal
 A public, repeatable experiment that shows what Cadenza measures, for a reader who has five minutes.
@@ -21,20 +21,24 @@ Acceptance tests are **hidden from the agents** (002, hidden tests), are ready b
 together with the test configuration. They use a fake clock where time matters. The tasks are independent.
 
 ## Experiment
-Question: **does a reviewer improve a Sonnet dev enough to justify its cost, and does it need to be Opus?**
+Question: **can a cheap dev with a good reviewer match a more expensive dev?**
 
-| Configuration | Dev | Reviewer | Compared with the previous row, shows |
-|---|---|---|---|
-| `solo` | Sonnet | none | the starting point |
-| `reviewed-sonnet` | Sonnet | Sonnet, separate session | what a second look is worth |
-| `reviewed-opus` | Sonnet | Opus, separate session | what a stronger reviewer adds |
+| Configuration | Dev | Reviewer |
+|---|---|---|
+| `haiku` | Haiku | none |
+| `haiku-reviewed-by-opus` | Haiku | Opus, separate session |
+| `sonnet` | Sonnet | none |
 
-3 configurations x 5 tasks x 3 repetitions = 45 executions. Worst case 195 agent sessions: 45 for `solo`
-(3 attempts each) and 75 for each reviewed one (dev, reviewer, fix pass, 2 retries).
+3 configurations x 5 tasks x 3 repetitions = 45 executions, at most 165 agent sessions.
+
+Changed on 2026-12-26 after pilot 1. The first question was whether a reviewer improves a Sonnet dev. All 15
+executions passed at the first attempt and no reviewer found a problem, so those tasks cannot answer it. The
+write-up must tell this. A gain of the reviewed dev may also come from its extra pass, not only from the
+reviewer; this design does not separate the two.
 
 ## Steps
 1. Each acceptance test fails on the base commit and passes with a reference solution kept outside the repo
-   (`experiments/is-a-reviewer-worth-it/reference/`). Rehearse the whole experiment with them, without quota.
+   (`experiments/cheap-dev-good-reviewer/reference/`). Rehearse the whole experiment with them, without quota.
 2. Pilot: 1 repetition. If every configuration passes everything, the tasks are too easy to tell them apart;
    make them harder and pilot again. Do not tune tasks to favour a configuration. Pilot results are not
    mixed with the final ones, and the write-up says that a pilot was used to adjust difficulty.

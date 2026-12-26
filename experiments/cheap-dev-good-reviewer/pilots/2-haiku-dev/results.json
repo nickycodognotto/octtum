@@ -1,0 +1,410 @@
+{
+  "name": "pilot-2",
+  "question": "Can a cheap dev with a good reviewer match a more expensive dev?",
+  "run": "20261226032442",
+  "date": "2026-12-26",
+  "baseSha": "f84dc5b49595ab50cc574570090c01406a421c89",
+  "repetitions": 1,
+  "concurrency": 3,
+  "hiddenTests": true,
+  "configs": {
+    "haiku": {
+      "Dev": "haiku",
+      "Reviewer": "none",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "haiku-reviewed-by-opus": {
+      "Dev": "haiku",
+      "Reviewer": "opus",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "sonnet": {
+      "Dev": "sonnet",
+      "Reviewer": "none",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    }
+  },
+  "tasks": [
+    {
+      "id": "booking-owner",
+      "title": "Give every booking an owner"
+    },
+    {
+      "id": "csv-export",
+      "title": "Export a month of bookings as CSV"
+    },
+    {
+      "id": "day-listing",
+      "title": "Bookings appear on the wrong day"
+    },
+    {
+      "id": "login-limit",
+      "title": "Limit failed logins"
+    },
+    {
+      "id": "overlap",
+      "title": "Refuse overlapping bookings"
+    }
+  ],
+  "executions": [
+    {
+      "task": "booking-owner",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 151434,
+      "usage": {
+        "input": 32,
+        "output": 33646,
+        "cacheRead": 598807,
+        "cacheWrite": 69937
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 87256,
+      "usage": {
+        "input": 12,
+        "output": 15436,
+        "cacheRead": 161842,
+        "cacheWrite": 33581
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 122147,
+      "usage": {
+        "input": 26,
+        "output": 28920,
+        "cacheRead": 545401,
+        "cacheWrite": 48722
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 60731,
+      "usage": {
+        "input": 14,
+        "output": 10383,
+        "cacheRead": 208205,
+        "cacheWrite": 31995
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 77865,
+      "usage": {
+        "input": 20,
+        "output": 18147,
+        "cacheRead": 326984,
+        "cacheWrite": 34728
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 174419,
+      "usage": {
+        "input": 32,
+        "output": 39093,
+        "cacheRead": 653769,
+        "cacheWrite": 71496
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 71216,
+      "usage": {
+        "input": 22,
+        "output": 15139,
+        "cacheRead": 314259,
+        "cacheWrite": 28513
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 98218,
+      "usage": {
+        "input": 28,
+        "output": 18801,
+        "cacheRead": 375877,
+        "cacheWrite": 44646
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 48285,
+      "usage": {
+        "input": 10,
+        "output": 7936,
+        "cacheRead": 128838,
+        "cacheWrite": 25705
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 50192,
+      "usage": {
+        "input": 16,
+        "output": 9359,
+        "cacheRead": 155317,
+        "cacheWrite": 31385
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 43537,
+      "usage": {
+        "input": 12,
+        "output": 7185,
+        "cacheRead": 150701,
+        "cacheWrite": 23639
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 49360,
+      "usage": {
+        "input": 18,
+        "output": 10144,
+        "cacheRead": 246495,
+        "cacheWrite": 23305
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 30782,
+      "usage": {
+        "input": 10,
+        "output": 5056,
+        "cacheRead": 122511,
+        "cacheWrite": 21188
+      },
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 35612,
+      "usage": {
+        "input": 12,
+        "output": 8025,
+        "cacheRead": 139713,
+        "cacheWrite": 22721
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 37508,
+      "usage": {
+        "input": 18,
+        "output": 6872,
+        "cacheRead": 170495,
+        "cacheWrite": 32384
+      },
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    }
+  ]
+}

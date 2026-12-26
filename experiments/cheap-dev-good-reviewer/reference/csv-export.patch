@@ -59,21 +59,34 @@ index d00e4b8..171de0a 100644
        if (typeof input.roomId !== 'number') throw new HttpError(400, 'invalid_room', '"roomId" must be a number')
        const room = this.room(input.roomId)
 diff --git a/src/time.ts b/src/time.ts
-index b8dc2c2..cab55c2 100644
+index b8dc2c2..8b87b32 100644
 --- a/src/time.ts
 +++ b/src/time.ts
-@@ -23,6 +23,14 @@ export function startOfDay(year: number, month: number, day: number, timeZone: s
-   return wall - offsetAt(wall, timeZone)
- }
- 
+@@ -20,7 +20,26 @@ export function offsetAt(instant: number, timeZone: string): number {
+ /** The instant when a calendar day begins in a time zone. Days outside the month roll over, as in Date.UTC. */
+ export function startOfDay(year: number, month: number, day: number, timeZone: string): number {
+   const wall = Date.UTC(year, month - 1, day)
+-  return wall - offsetAt(wall, timeZone)
++  const isOnDay = (instant: number) => instant + offsetAt(instant, timeZone) >= wall
++  // Zones are at most 14 hours from UTC. The local date never goes back over midnight for good, so search by minute.
++  let before = wall - 15 * 3_600_000
++  let after = wall + 15 * 3_600_000
++  // When the clock goes back over midnight, the last crossing is the one that counts.
++  for (let t = after; t > before; t -= 900_000) if (!isOnDay(t - 900_000)) { before = t - 900_000; after = t; break }
++  while (after - before > 1000) {
++    const middle = before + Math.floor((after - before) / 2000) * 1000
++    if (isOnDay(middle)) after = middle
++    else before = middle
++  }
++  return after
++}
++
 +/** Local time with its offset, such as 2026-06-02T09:00:00-04:00. */
 +export function toLocalIso(instant: number, timeZone: string): string {
 +  const offset = offsetAt(instant, timeZone)
 +  const minutes = Math.abs(offset) / 60_000
 +  const two = (n: number) => String(n).padStart(2, '0')
 +  return `${new Date(instant + offset).toISOString().slice(0, 19)}${offset < 0 ? '-' : '+'}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`
-+}
-+
+ }
+ 
  export function parseDate(text: string | null): { year: number; month: number; day: number } {
-   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '')
-   if (match) {

@@ -14,6 +14,9 @@ export type AgentResult = {
   usage: Usage
   durationMs: number
   resetsAt?: number
+  sessionId?: string
+  /** Estimate by Claude Code at list prices, for the whole session so far: resuming continues the same total. */
+  sessionCostUsd?: number
   /** The agent's final answer, or what went wrong. */
   message?: string
 }
@@ -81,15 +84,18 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
   let pending = ''
   let result: { isError: boolean; text: string } | undefined
   let limited = false
+  let sessionId: string | undefined
+  let sessionCostUsd: number | undefined
   let resetsAt: number | undefined
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
   const handle = (line: string) => {
     let event: any
     try { event = JSON.parse(line) } catch { return }
-    if (event.type === 'system' && event.subtype === 'init')
+    if (event.type === 'system' && event.subtype === 'init') {
+      sessionId = event.session_id
       request.onEvent({ kind: 'session', sessionId: event.session_id, model: event.model ?? '', version: event.claude_code_version ?? '' })
-    else if (event.type === 'system' && event.subtype === 'permission_denied')
+    } else if (event.type === 'system' && event.subtype === 'permission_denied')
       request.onEvent({ kind: 'denied', tool: event.tool_name ?? 'tool', detail: String(event.decision_reason ?? '') })
     else if (event.type === 'assistant' && Array.isArray(event.message?.content)) {
       for (const block of event.message.content) {
@@ -104,6 +110,7 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
       if (limited) resetsAt = event.rate_limit_info.resetsAt
     } else if (event.type === 'result') {
       result = { isError: Boolean(event.is_error), text: String(event.result ?? event.errors ?? event.subtype ?? '') }
+      if (typeof event.total_cost_usd === 'number') sessionCostUsd = event.total_cost_usd
       usage.input = event.usage?.input_tokens ?? 0
       usage.output = event.usage?.output_tokens ?? 0
       usage.cacheRead = event.usage?.cache_read_input_tokens ?? 0
@@ -122,7 +129,7 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
   })
   if (pending) handle(pending)
 
-  const base = { usage, durationMs: Date.now() - started }
+  const base = { usage, durationMs: Date.now() - started, sessionId, sessionCostUsd }
   if (run.aborted) return { ...base, outcome: 'aborted' }
   if (run.timedOut) return { ...base, outcome: 'timeout' }
   if (result && !result.isError) return { ...base, outcome: 'done', message: result.text }
