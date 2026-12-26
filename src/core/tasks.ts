@@ -3,7 +3,12 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
 import { splitModel } from './services.ts'
 
-export type Criterion = { name: string; command: string }
+export type Criterion = {
+  name: string
+  command: string
+  /** Plain sentences on what the command checks, for people who do not read code. */
+  proves?: string[]
+}
 export type Task = {
   id: string
   title: string
@@ -94,12 +99,13 @@ export function parseTask(text: string, where: string, problems: string[]): Task
   const list = raw.acceptance
   if (!Array.isArray(list) || list.length === 0) problems.push(`${where}: "acceptance" needs at least one criterion`)
   else if (!list.every((c) => isText(c?.name) && isText(c?.command))) problems.push(`${where}: each acceptance criterion needs "name" and "command"`)
+  else if (!list.every((c) => c.proves === undefined || isTextList(c.proves))) problems.push(`${where}: "proves" must be a list of sentences`)
   const body = match[2]!.trim()
   if (!body) problems.push(`${where}: the description under the front matter is empty`)
   if (problems.length > before) return
   return {
     id: id as string, title: title as string, body, dependsOn: [...new Set(deps as string[])],
-    acceptance: (list as Criterion[]).map(({ name, command }) => ({ name, command })),
+    acceptance: (list as Criterion[]).map(({ name, command, proves }) => ({ name, command, ...(proves ? { proves } : {}) })),
     protected: globs as string[], timeoutMinutes: time as number, verifyTimeoutMinutes: verify as number,
   }
 }

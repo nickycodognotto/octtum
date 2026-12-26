@@ -8,6 +8,8 @@ import './app.css'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Status } from '../server/session.ts'
+import { ArchitectPage } from './ArchitectPage.tsx'
+import { Begin } from './Begin.tsx'
 import { api, desktop } from './api.ts'
 import { setLang, t, useLang } from './i18n.ts'
 import { Monitor } from './Monitor.tsx'
@@ -35,6 +37,7 @@ function Shell({ project, run, page, comparison, children, below }: { project?: 
         <nav aria-label="Octtum">
           {live && desktop && tab('#/projects', 'projects', t('projects'))}
           {live && (project || !desktop) && tab('#/', 'start', t('start'))}
+          {live && project && tab('#/architect', 'architect', t('architect'))}
           {run && tab(`#/run/${run}`, 'monitor', t('progress'))}
           {run && comparison && tab(`#/run/${run}/report`, 'report', t('report'))}
         </nav>
@@ -103,13 +106,16 @@ function App() {
   const known = status ?? last
   if (screen === 'run' && run) return <Live run={run} path={rest} project={known?.name ?? ''} />
   const home = screen === 'projects' || (desktop && screen === '' && known && !known.folder)
-  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'new' ? 'new' : 'start'
+  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'new' ? 'new' : screen === 'architect' ? 'architect' : 'start'
   return (
     <Shell project={known?.name ?? ''} page={page}>
       {error ? <main className="page"><h1>{t('failedLoad')}</h1><Problem error={error} retry={reload} /></main>
         : !known ? <main className="page"><p role="status">{t('loading')}</p></main>
         : home ? <Projects status={known} reload={reload} />
         : screen === 'settings' && desktop ? <SettingsPage status={known} reload={reload} />
+        : screen === 'begin' ? <Begin status={known} reload={reload} />
+        : screen === 'architect' && known.repo && known.commits ? <ArchitectPage key={known.repo} status={known} documents={new URLSearchParams(search).has('documents')} />
+        : screen === 'architect' ? <Begin status={known} reload={reload} />
         : screen === 'new' ? <NewRun key={known.repo + (new URLSearchParams(search).get('kind') ?? '')} status={known} query={new URLSearchParams(search)} reload={reload} />
         : screen === '' ? <Start status={known} reload={reload} />
         : <main className="page"><h1>{t('notFound')}</h1><a className="button primary" href="#/">{t('start')}</a></main>}

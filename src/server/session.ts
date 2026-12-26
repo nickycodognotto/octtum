@@ -2,11 +2,12 @@ import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
+import { Architect } from '../core/architect.ts'
 import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
 import { connected } from '../core/services.ts'
-import { git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
+import { createRepo, git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
 
@@ -45,6 +46,10 @@ export type Status = {
   runs: RunSummary[]
   sample: string
   isSample: boolean
+  /** An empty folder, which Octtum can prepare by itself. */
+  empty: boolean
+  /** There is a conversation with the Architect in this project. */
+  talked: boolean
 }
 
 /** An error that is the user's to fix, shown as it is. */
@@ -75,10 +80,29 @@ export class Session {
 
   constructor(folder = '') { this.folder = folder }
 
-  get busy() { return this.engines.size > 0 }
+  get busy() { return this.engines.size > 0 || Boolean(this.talk?.busy) }
+
+  private talk?: Architect
+  private talkRepo?: string
+  /** The conversation of the open project. */
+  get architect(): Architect {
+    if (!this.talk || this.talkRepo !== this.root) {
+      this.talk = new Architect(this.root, () => this.usualConcurrency)
+      this.talkRepo = this.root
+    }
+    return this.talk
+  }
+
+  /** Only for an empty folder: committing files that the person did not choose could include secrets. */
+  async createRepo() {
+    if (!this.folder || !isEmpty(this.folder)) throw new UserError('Only an empty folder can be prepared here.')
+    if (!(await hasGit())) throw new UserError('Git is not installed.')
+    await createRepo(this.folder)
+    await this.open(this.folder)
+  }
 
   async open(folder: string) {
-    if (this.engines.size) throw new UserError('A run is in progress in this project. Stop it before opening another one.')
+    if (this.busy) throw new UserError('A run is in progress in this project. Stop it before opening another one.')
     const path = resolve(folder.replace(/^~(?=$|\/)/, homedir()))
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new UserError(`Folder not found: ${path}`)
     this.folder = path
@@ -102,6 +126,7 @@ export class Session {
     const git = this.repo !== undefined || (await hasGit())
     const repo = (this.repo ??= git && folder ? await repoRoot(folder) : undefined)
     const status: Status = {
+      empty: Boolean(folder) && isEmpty(folder), talked: repo !== undefined && existsSync(join(repo, '.octtum', 'architect', 'chat.jsonl')),
       platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(), services: connected(),
       folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realPath(this.sampleFolder) === repo,
     }
@@ -320,9 +345,10 @@ export class Session {
 
   /** Stops the agents and leaves every run ready to be resumed. */
   async close() {
-    await Promise.all([...this.engines.values()].map((e) => e.stop()))
+    await Promise.all([...[...this.engines.values()].map((e) => e.stop()), this.talk?.stop()])
     await Promise.all(this.driving)
   }
 }
 
+const isEmpty = (folder: string) => existsSync(folder) && readdirSync(folder).every((f) => ['.git', '.DS_Store', '.octtum', '.worktrees'].includes(f))
 const whole = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max

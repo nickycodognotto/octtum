@@ -89,7 +89,7 @@ export async function startServer(options: { folder: string; port?: number }) {
 
 async function readJson(req: IncomingMessage): Promise<any> {
   let text = ''
-  for await (const chunk of req.setEncoding('utf8')) if ((text += chunk).length > 100_000) throw new UserError('The request is too large.')
+  for await (const chunk of req.setEncoding('utf8')) if ((text += chunk).length > 1_000_000) throw new UserError('The request is too large.')
   try {
     const value = JSON.parse(text || '{}')
     if (value && typeof value === 'object') return value

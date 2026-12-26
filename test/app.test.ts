@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { before, test, type TestContext } from 'node:test'
@@ -56,7 +56,7 @@ const asked = (app: ElectronApplication) => app.evaluate(() => (globalThis as an
 async function begin(page: Page, app: ElectronApplication, folder: string) {
   await stub(app, 1, folder)
   await page.getByRole('button', { name: 'Abrir uma pasta' }).click()
-  await page.getByRole('link', { name: 'Nova rodada' }).click()
+  await page.getByRole('link', { name: 'Escolher as tarefas' }).click()
   await page.getByRole('radio', { name: /tasks/ }).click()
   await page.getByRole('button', { name: 'Continuar' }).click()
   await page.getByRole('button', { name: 'Continuar' }).click()
@@ -164,7 +164,7 @@ test('another AI is connected with a key, does a task, and the key stays out of 
   await s.page.getByRole('link', { name: 'Projetos' }).click()
   await stub(s.app, 1, s.repo)
   await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
-  await s.page.getByRole('link', { name: 'Nova rodada' }).click()
+  await s.page.getByRole('link', { name: 'Escolher as tarefas' }).click()
   await s.page.getByRole('radio', { name: /tasks/ }).click()
   await s.page.getByRole('button', { name: 'Continuar' }).click()
   await s.page.getByLabel('Modelo que faz o trabalho').selectOption('minha-ia/')
@@ -177,6 +177,47 @@ test('another AI is connected with a key, does a task, and the key stays out of 
   const found = [join(s.repo, '.octtum'), join(s.repo, '..', 'data')].flatMap((folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)))
   assert.deepEqual(found.filter((f) => { try { return readFileSync(f).includes(key) } catch { return false } }), [])
   assert.deepEqual(s.problems, [])
+})
+
+test('from an empty folder and an idea to a finished run, in a conversation', LIMIT, async (t) => {
+  const s = await open(t, {})
+  const shot = async (name: string) => { if (process.env.OCTTUM_SHOTS) await s.page.screenshot({ path: join(process.env.OCTTUM_SHOTS, `${name}.png`), fullPage: true }) }
+  const folder = join(s.repo, '..', 'new')
+  mkdirSync(folder)
+  const file = (id: string, deps: string[] = []) => `---\nid: ${id}\ntitle: Tarefa ${id}\ndepends_on: ${JSON.stringify(deps)}\nacceptance:\n  - name: testes\n    command: sh tests/${id}.sh\n    proves: [O arquivo ${id} existe.]\nprotected: [tests/${id}.sh]\n---\nCrie ${id}.\n`
+  const write = Object.fromEntries([['a', []], ['b', ['a']], ['c', ['a']]].flatMap(([id, deps]) => [[`tasks/${id}.md`, file(id as string, deps as string[])], [`tests/${id}.sh`, `test -f ${id}.txt`]]))
+  writeFileSync(join(s.fake, 'architect.json'), JSON.stringify([{ result: 'Quem vai usar?\nSUGGESTED ANSWER: Só eu' }, { sleep: 1200, write, result: 'Montei três tarefas.' }]))
+  for (const id of ['a', 'b', 'c']) writeFileSync(join(s.fake, `${id}.json`), JSON.stringify([{ write: { [`${id}.txt`]: 'x' } }]))
+  await stub(s.app, 1, folder)
+  await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
+  await s.page.getByRole('button', { name: 'Preparar esta pasta' }).click()
+  await s.page.getByRole('heading', { name: 'Você já tem as specs?' }).waitFor()
+  await shot('begin')
+  await s.page.getByRole('link', { name: 'Falar com o Arquiteto' }).click()
+  await s.page.getByLabel('Mensagem').fill('Quero uma lista de compras simples.\nSó para mim.')
+  await s.page.getByRole('button', { name: 'Enviar' }).click()
+  await s.page.getByRole('button', { name: /Responder com: Só eu/ }).click()
+  await s.page.getByRole('button', { name: 'Conferir os testes' }).waitFor()
+  await shot('plan')
+  await s.page.getByRole('button', { name: 'Conferir os testes' }).click()
+  await s.page.getByRole('button', { name: 'Aprovar o plano' }).waitFor()
+  await shot('approve')
+  await s.page.reload()
+  await s.page.getByText('Montei três tarefas.').waitFor()
+  await s.page.getByRole('button', { name: 'Aprovar o plano' }).click()
+  await s.page.getByRole('button', { name: 'Continuar' }).click()
+  await s.page.getByRole('button', { name: /^Começar/ }).click()
+  await s.page.getByText('As 3 tarefas passaram').waitFor({ timeout: 30_000 })
+  assert.deepEqual(s.problems, [])
+})
+
+test('a project that has tasks offers them first', LIMIT, async (t) => {
+  const s = await open(t, { a: {} })
+  await stub(s.app, 1, s.repo)
+  await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
+  await s.page.getByText('já tem 1 tarefa pronta').waitFor()
+  await s.page.getByRole('link', { name: 'Escolher as tarefas' }).click()
+  await s.page.getByRole('radio', { name: /tasks/ }).waitFor()
 })
 
 test('the system is told when a run needs a person and when it ends', LIMIT, async (t) => {

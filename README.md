@@ -5,7 +5,7 @@
 Runs a folder of task specs with parallel Claude Code agents, and calls a task done only when its acceptance
 commands pass.
 
-> Status: the runner (001), the harness comparison (002), the interface (004) and the desktop app (005, tested only on macOS) work. The public experiment (003)
+> Status: the runner (001), the harness comparison (002), the interface (004), the desktop app (005), any AI (006) and the Architect (007) work. The public experiment (003)
 > is not published yet. What comes next is in `specs/`.
 
 ## How it works
@@ -17,6 +17,12 @@ commands pass.
 ## The app
 Octtum has its own window, for macOS, Windows and Linux. There is no public download yet: see `docs/INSTALL.md`.
 From this folder: `npm install && npm run app`.
+
+## The Architect
+No specs yet? Describe the idea, or add your documents, and the Architect writes the tasks and their tests with you.
+Beside the chat you see the tasks, their order and, in plain sentences, what each test checks. It works in a copy of the
+project: only when you approve are the files copied into it, in one commit. Before that, Octtum runs the tests of the plan
+to confirm that they fail today, because a test that already passes proves nothing.
 
 ## Which AI
 Claude models use your login in Claude Code. In Settings you can also connect Anthropic, OpenAI, Google, OpenRouter, Ollama or any
@@ -47,6 +53,7 @@ depends_on: [orders]
 acceptance:
   - name: export tests
     command: npm test -- export
+    proves: [A month without orders gives a file with only the header.]  # optional, for people
 protected:
   - tests/acceptance/**
 ---

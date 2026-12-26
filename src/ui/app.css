@@ -169,3 +169,29 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 0 0 
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .react-flow__controls button { min-height: 0; padding: 4px; border-radius: 0; border-width: 0 0 1px; border-color: var(--line); }
+
+.talk { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(380px, 6fr); gap: 32px; align-items: start; }
+.talk > .draft { padding-left: 32px; border-left: 1px solid var(--line); min-width: 0; min-height: 60vh; }
+.chat { min-width: 0; }
+.messages li { padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.messages p, .prose { white-space: pre-wrap; }
+.messages p { margin: 2px 0 4px; }
+.messages .you strong { color: var(--dim); }
+.messages .octtum { color: var(--dim); }
+.chat > [role='status'], .chat > .notice { margin: 12px 0; }
+.chat form { margin-top: 14px; }
+.chat form > * { margin: 10px 0 0; }
+.suggestion { margin-top: 12px; text-align: left; white-space: normal; gap: 8px; }
+.suggestion .dim { flex: none; }
+.attached li { padding: 4px 0; }
+.draft .graph { margin-bottom: 8px; }
+.proves { margin: 6px 0; }
+.proves li { padding: 1px 0 1px 14px; border: 0; position: relative; }
+.proves li::before { content: '–'; position: absolute; left: 0; color: var(--dim); }
+.draft details, .chat details { margin-top: 8px; }
+summary { cursor: pointer; color: var(--dim); } summary:hover { color: var(--text); }
+textarea.code { font-family: var(--mono); font-size: 12.5px; }
+.approval { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--edge); }
+.approval ul { margin-bottom: 12px; }
+@media (max-width: 900px) { .talk { grid-template-columns: 1fr; } .talk > .draft { padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); min-height: 0; } }
+.after { margin-top: 20px; }

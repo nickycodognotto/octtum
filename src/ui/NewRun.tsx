@@ -19,7 +19,7 @@ After 5 wrong passwords, refuse new logins for 15 minutes.`
 type Services = Status['services']
 const serviceOf = (value: string, services: Services) => services.find((s) => value.startsWith(`${s.id}/`))
 
-function Model({ label, help, value, none, services, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; onChange: (v: string) => void }) {
+export function ModelPicker({ label, help, value, none, services, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; onChange: (v: string) => void }) {
   const service = serviceOf(value, services)
   const known = service || MODELS.some(([id]) => id === value) || (none && value === 'default')
   return (
@@ -110,8 +110,8 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
       {step === 2 && (
         <form onSubmit={(e) => { e.preventDefault(); go(3) }}>
           {!compare && <div className="fields">
-            <Model services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
-            <Model services={status.services} label={t('reviewer')} help={t('reviewerHelp')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
+            <ModelPicker services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
+            <ModelPicker services={status.services} label={t('reviewer')} help={t('reviewerHelp')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
           </div>}
           {compare && <>
             <h3>{t('setups')}</h3>
@@ -121,8 +121,8 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
               return <fieldset key={i} className="fields setup">
                 <legend>{t('setupN', { n: i + 1 })}</legend>
                 <label>{t('setupName')}<input type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title={t('setupNameHelp')} value={s.name} onChange={(e) => change({ name: e.target.value })} /><span className="help">{t('setupNameHelp')}</span></label>
-                <Model services={status.services} label={t('devModel')} value={s.model ?? ''} onChange={(model) => change({ model })} />
-                <Model services={status.services} label={t('reviewer')} none value={s.reviewer ?? ''} onChange={(reviewer) => change({ reviewer })} />
+                <ModelPicker services={status.services} label={t('devModel')} value={s.model ?? ''} onChange={(model) => change({ model })} />
+                <ModelPicker services={status.services} label={t('reviewer')} none value={s.reviewer ?? ''} onChange={(reviewer) => change({ reviewer })} />
                 {setups.length > 2 && <button type="button" onClick={() => setSetups(setups.filter((_, j) => j !== i))}>{t('removeSetup', { name: s.name ?? '' })}</button>}
               </fieldset>
             })}

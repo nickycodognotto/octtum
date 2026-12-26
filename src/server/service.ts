@@ -1,5 +1,6 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { ArchitectError } from '../core/architect.ts'
 import type { LoggedEvent } from '../core/log.ts'
 import { modelsAt } from '../core/services.ts'
 import { ValidationError } from '../core/tasks.ts'
@@ -14,6 +15,7 @@ const POLL_MS = 200
 
 export function failure(error: unknown): Reply {
   if (error instanceof ValidationError) return { status: 422, value: { error: 'Fix these files first.', problems: error.problems } }
+  if (error instanceof ArchitectError) return { status: 400, value: { error: error.message, problems: [] } }
   if (error instanceof UserError) return { status: 400, value: { error: error.message, problems: error.problems } }
   console.error(error)
   return { status: 500, value: { error: (error as Error).message } }
@@ -28,6 +30,10 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (path === 'GET /api/status') return session.status()
   if (path === 'POST /api/project') { await session.open(String(body.folder ?? '')); return }
   if (path === 'POST /api/sample') return session.openSample()
+  if (path === 'POST /api/project/create') return session.createRepo()
+  if (path === 'GET /api/architect') return session.architect.view()
+  const talk = /^POST \/api\/architect\/(\w+)$/.exec(path)?.[1]
+  if (talk) return architect(session, talk, body)
   if (path === 'POST /api/plan') return session.plan(body)
   if (path === 'POST /api/models') return modelsAt(String(body.service)).catch((error: Error) => { throw new UserError(error.message) })
   if (path === 'POST /api/runs') return { run: await session.start(body) }
@@ -37,6 +43,24 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (method === 'GET' && kind === 'diff' && task) return { ...(await session.diff(run, task)), folder: session.worktree(run, task) }
   if (method === 'POST' && kind === 'actions') return session.act(run, String(body.action), body)
   throw new UserError('Not found.')
+}
+
+async function architect(session: Session, action: string, body: any): Promise<unknown> {
+  const { architect } = session
+  switch (action) {
+    case 'send': {
+      const documents = (Array.isArray(body.documents) ? body.documents : []).map((d: any) => ({ name: String(d?.name).slice(0, 200), text: String(d?.text) }))
+      await architect.send(String(body.text ?? ''), typeof body.model === 'string' ? body.model : undefined, documents)
+      break
+    }
+    case 'again': await architect.again(); break
+    case 'stop': await architect.stop(); break
+    case 'edit': await architect.edit(String(body.path), String(body.text)); break
+    case 'check': await architect.check(); break
+    case 'approve': await architect.approve(); break
+    default: throw new UserError('Not found.')
+  }
+  return architect.view()
 }
 
 /** Follows a run through its log file, whoever writes it, and pushes what is new. */

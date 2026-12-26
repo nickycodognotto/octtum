@@ -1,7 +1,7 @@
 # Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app) and 006 (any AI; service simulated so far) implemented. What is open and what comes next: `specs/README.md`. Scope: ADR-012.
+Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app), 006 (any AI; service simulated so far) and 007 (Architect) implemented. What is open and what comes next: `specs/README.md`. Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow), `src/app` (Electron).

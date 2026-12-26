@@ -13,8 +13,13 @@ export function Projects({ status, reload }: { status: Status; reload: () => voi
     reload()
     location.hash = hash
   }
-  const open = (folder: string) => run(async () => { await api('/api/project', { folder }); enter() })
-  const choose = () => run(async () => { if ((await api<{ opened: boolean }>('/api/app/choose', {})).opened) enter() })
+  /** A project where nothing has happened yet starts with a question. */
+  const enterProject = async () => {
+    const s = await api<Status>('/api/status')
+    enter(s.runs.length ? '#/' : s.talked ? '#/architect' : '#/begin')
+  }
+  const open = (folder: string) => run(async () => { await api('/api/project', { folder }); await enterProject() })
+  const choose = () => run(async () => { if ((await api<{ opened: boolean }>('/api/app/choose', {})).opened) await enterProject() })
   const sample = () => run(async () => { await api('/api/sample', {}); enter('#/new?folder=tasks&step=3') })
   const forget = (path: string) => run(async () => { await api('/api/app/forget', { path }); reloadApp() })
   const recent = app?.recent ?? []

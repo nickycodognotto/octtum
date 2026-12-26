@@ -58,6 +58,11 @@ export function Start({ status, reload }: { status: Status; reload: () => void }
       <p className="lead">{t('startIntro')}</p>
       <div className="choices">
         <section>
+          <h2>{t('architect')}</h2>
+          <p>{t('architectText')}</p>
+          {(ok || status.empty) && <a className="button" href="#/architect">{t(status.talked ? 'continueTalk' : 'talkToArchitect')}</a>}
+        </section>
+        <section>
           <h2>{t('runTasks')}</h2>
           <p>{t('runTasksText')}</p>
           {ok && <a className={`button${status.isSample ? '' : ' primary'}`} href="#/new">{t('newRun')}</a>}

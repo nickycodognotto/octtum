@@ -178,3 +178,22 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
   app closes. The page can replace or remove a key and never receives it. `octtum` in a terminal reads the usual variables, such as `OPENAI_API_KEY`.
 - A connection is saved only after the service lists its models with that key. This costs nothing and does not prove that there is credit.
 - An old key is never sent to a new address, and only this computer can be reached without https.
+
+## ADR-035 — The Architect works in a copy, and only its plan is taken
+- Date: 2026-12-26 · Status: Accepted (with spec 007)
+- Decision: the draft is a git worktree in `.worktrees/architect`. The Architect reads and writes files there and cannot run commands.
+  Only new files are accepted: tasks, and tests listed under `protected`. Approval copies them into the project in one commit that leaves
+  the person's own changes alone, and never replaces a file.
+- Reason: tests need to sit in their real place to run, and nothing in the project may change before the approval.
+- Every state of the draft is a commit kept by `refs/octtum/architect`, so the plan survives the loss of the copy.
+
+## ADR-036 — A test of the plan has to fail before the work
+- Date: 2026-12-26 · Status: Accepted (with spec 007)
+- Decision: the plan can be approved only after its commands ran in the copy and all failed. The person starts this check and sees the
+  commands first, because an agent wrote them.
+- Limit: a test can also fail for the wrong reason, such as a typing mistake. The run shows that later, when the task cannot pass.
+
+## ADR-037 — Each criterion says in plain words what it proves
+- Date: 2026-12-26 · Status: Accepted (with spec 007)
+- Decision: `acceptance` has an optional `proves`, a list of sentences. The Architect must fill it.
+- Reason: a person who does not read code approves the plan by these sentences.

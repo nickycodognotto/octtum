@@ -39,7 +39,7 @@ export async function ignoreLocally(repo: string) {
   const common = await git(repo, 'rev-parse', '--git-common-dir')
   const file = join(isAbsolute(common) ? common : join(repo, common), 'info', 'exclude')
   const current = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const missing = ['/.worktrees/', '/.octtum/runs/'].filter((line) => !current.split('\n').includes(line))
+  const missing = ['/.worktrees/', '/.octtum/runs/', '/.octtum/architect/'].filter((line) => !current.split('\n').includes(line))
   if (!missing.length) return
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`)
@@ -69,6 +69,24 @@ export async function commitAll(cwd: string, message: string) {
   await git(cwd, 'add', '-A')
   if ((await tryGit(cwd, 'diff', '--cached', '--quiet')).ok) return
   await git(cwd, ...(await identity(cwd)), 'commit', '--no-verify', '-m', message)
+}
+
+/** Takes new files from another commit and commits only them. What the person has staged or changed stays as it is. */
+export async function commitFiles(repo: string, from: string, files: string[], message: string) {
+  try {
+    await git(repo, 'checkout', from, '--', ...files)
+    await git(repo, ...(await identity(repo)), 'commit', '--no-verify', '--only', '-m', message, '--', ...files)
+  } catch (error) {
+    await tryGit(repo, 'rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...files)
+    for (const file of files) rmSync(join(repo, file), { force: true })
+    throw error
+  }
+}
+
+/** Makes an empty folder ready for agents, which start from a commit. */
+export async function createRepo(folder: string) {
+  if (!(await repoRoot(folder))) await git(folder, 'init', '-q', '-b', 'main')
+  await git(folder, ...(await identity(folder)), 'commit', '--no-verify', '--allow-empty', '-m', 'Start')
 }
 
 /** Removes files from the branch before the agent starts. */
