@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Engine } from '../src/core/engine.ts'
 import { measure, median, redactor, writeReport, type Results } from '../src/core/report.ts'
 import { loadConfig, loadExperiment, matrix } from '../src/core/tasks.ts'
+import { inRepo } from '../src/core/git.ts'
 import { CLI, project, until, type Step } from './helpers.ts'
 
 const YAML = `name: demo
@@ -26,7 +27,7 @@ function setup(t: TestContext, specs: Parameters<typeof project>[1], yaml = YAML
   const create = () => {
     const { name, question, repetitions, harnesses, tasks, concurrency, files: secret, hiddenTests } = loadExperiment(join(p.repo, 'exp.yaml'))
     const cells = matrix({ repetitions, harnesses, tasks })
-    return Engine.create(p.repo, cells, { ...loadConfig(p.repo), concurrency: concurrency ?? 3 }, (e) => p.events.push(e), { name, question, repetitions, harnesses, hidden: secret.map((f) => relative(p.repo, f)), hiddenTests: hiddenTests.map((f) => relative(p.repo, f)) })
+    return Engine.create(p.repo, cells, { ...loadConfig(p.repo), concurrency: concurrency ?? 3 }, (e) => p.events.push(e), { name, question, repetitions, harnesses, hidden: inRepo(p.repo, secret), hiddenTests: inRepo(p.repo, hiddenTests) })
   }
   return { ...p, create }
 }
