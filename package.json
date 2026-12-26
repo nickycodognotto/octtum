@@ -1,7 +1,25 @@
 {
   "name": "cadenza",
   "version": "0.0.1",
-  "description": "Open-source desktop orchestrator for AI coding agents (Claude Code).",
+  "description": "Runs task specs with parallel Claude Code agents and verifies the results.",
   "license": "MIT",
-  "private": true
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.8"
+  },
+  "bin": {
+    "cadenza": "src/cli/main.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
 }

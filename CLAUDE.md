@@ -1,7 +1,7 @@
 # Cadenza — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: design stage. No app code yet.
+Status: spec 001 (runner, CLI) implemented. Specs 002-004 are drafts. Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow).
@@ -17,4 +17,5 @@ Status: design stage. No app code yet.
 - Record every architecture decision in `docs/DECISIONS.md`.
 
 ## How to run
-Not runnable yet (no code). Will be documented here when the first package lands.
+`npm install`, `npm test` (fake Claude Code, no quota), `npm run typecheck`, `node src/cli/main.ts --help`.
+Node 24.8+ runs the TypeScript directly: no build step, erasable syntax only.

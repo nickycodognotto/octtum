@@ -1,0 +1,96 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { dirname, isAbsolute, join, matchesGlob } from 'node:path'
+import { exec } from './exec.ts'
+
+export async function tryGit(cwd: string, ...args: string[]) {
+  let stdout = ''
+  const result = await exec('git', args, { cwd, onStdout: (chunk) => { stdout += chunk } })
+  return { ok: result.code === 0, stdout, output: result.output.trim() }
+}
+
+export async function git(cwd: string, ...args: string[]): Promise<string> {
+  const result = await tryGit(cwd, ...args)
+  if (!result.ok) throw new Error(`git ${args[0]} failed: ${result.output}`)
+  return result.stdout.trim()
+}
+
+export async function repoRoot(cwd: string): Promise<string | undefined> {
+  const result = await tryGit(cwd, 'rev-parse', '--show-toplevel')
+  return result.ok ? result.stdout.trim() : undefined
+}
+
+export const isDirty = async (cwd: string) => (await git(cwd, 'status', '--porcelain')) !== ''
+export const head = (cwd: string) => git(cwd, 'rev-parse', 'HEAD')
+
+/** Ignores Cadenza's folders for this clone only, without touching the user's .gitignore. */
+export async function ignoreLocally(repo: string) {
+  const common = await git(repo, 'rev-parse', '--git-common-dir')
+  const file = join(isAbsolute(common) ? common : join(repo, common), 'info', 'exclude')
+  const current = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const missing = ['/.worktrees/', '/.cadenza/runs/'].filter((line) => !current.split('\n').includes(line))
+  if (!missing.length) return
+  mkdirSync(dirname(file), { recursive: true })
+  appendFileSync(file, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`)
+}
+
+async function identity(cwd: string): Promise<string[]> {
+  const hasEmail = (await tryGit(cwd, 'config', 'user.email')).ok
+  const base = ['-c', 'commit.gpgsign=false']
+  return hasEmail ? base : [...base, '-c', 'user.name=Cadenza', '-c', 'user.email=cadenza@localhost']
+}
+
+export async function addWorktree(repo: string, path: string, branch: string, start: string) {
+  if (existsSync(path)) return
+  const exists = (await tryGit(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)).ok
+  await git(repo, 'worktree', 'add', ...(exists ? [path, branch] : ['-b', branch, path, start]))
+}
+
+/** Returns an error description when the merge conflicts; the worktree is left without a pending merge. */
+export async function mergeBranch(cwd: string, branch: string): Promise<string | undefined> {
+  const result = await tryGit(cwd, ...(await identity(cwd)), 'merge', '--no-edit', '--no-verify', branch)
+  if (result.ok) return
+  await tryGit(cwd, 'merge', '--abort')
+  return result.output
+}
+
+export async function commitAll(cwd: string, message: string) {
+  await git(cwd, 'add', '-A')
+  if ((await tryGit(cwd, 'diff', '--cached', '--quiet')).ok) return
+  await git(cwd, ...(await identity(cwd)), 'commit', '--no-verify', '-m', message)
+}
+
+/** Drops what test commands left behind. Only call it right after commitAll. */
+export async function discardChanges(cwd: string) {
+  await git(cwd, 'reset', '--hard', '--quiet')
+  await git(cwd, 'clean', '-fdq')
+}
+
+export async function changedFiles(cwd: string, since: string): Promise<string[]> {
+  const out = await git(cwd, 'diff', '--name-only', '--no-renames', '-z', since, 'HEAD')
+  return out.split('\0').filter(Boolean)
+}
+
+export const matching = (files: string[], globs: string[]) => files.filter((f) => globs.some((g) => matchesGlob(f, g)))
+
+export async function restoreFiles(cwd: string, from: string, files: string[]) {
+  for (const file of files) {
+    const existed = (await tryGit(cwd, 'cat-file', '-e', `${from}:${file}`)).ok
+    if (existed) await git(cwd, 'checkout', from, '--', file)
+    else rmSync(join(cwd, file), { force: true })
+  }
+  await commitAll(cwd, 'cadenza: restore protected files')
+}
+
+const TEST_CONFIG = /(^|\/)((vite|vitest|jest|playwright|cypress|karma)\.config\.[^/]+|\.mocharc[^/]*|pytest\.ini|tox\.ini|conftest\.py|setup\.cfg|pyproject\.toml|Makefile)$/
+
+/** Changed files that decide how tests run, which makes a passing criterion weaker evidence. */
+export async function testSetupChanges(cwd: string, since: string, files: string[]): Promise<string[]> {
+  const found = files.filter((f) => TEST_CONFIG.test(f))
+  const scripts = async (ref: string, file: string) => {
+    const result = await tryGit(cwd, 'show', `${ref}:${file}`)
+    try { return JSON.stringify(JSON.parse(result.stdout).scripts ?? null) } catch { return result.stdout }
+  }
+  for (const file of files.filter((f) => /(^|\/)package\.json$/.test(f)))
+    if ((await scripts(since, file)) !== (await scripts('HEAD', file))) found.push(file)
+  return found
+}

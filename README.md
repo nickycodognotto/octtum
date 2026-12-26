@@ -1,45 +1,54 @@
 # Cadenza
 
-Open-source desktop orchestrator for AI coding agents. Drag agents onto a zoomable
-canvas, wire them together, and let a team of Claude Code sessions turn one prompt
-into reviewed, tested code.
+Runs a folder of task specs with parallel Claude Code agents, and calls a task done only when its acceptance
+commands pass.
 
-> Status: early design stage. The UI mock is the current reference (see `docs/DESIGN.md`).
+> Status: the runner (spec 001) works from the terminal. Next: harness comparison, a public experiment and an
+> interface. See `specs/`.
 
-## The flow
+## How it works
+1. You write tasks as Markdown files with acceptance commands.
+2. Each task runs in its own git worktree and branch, in dependency order, a few at a time.
+3. Cadenza runs the commands itself. A failure goes back to the agent, up to 2 times; then it needs you.
+4. You review the branches. Cadenza never merges or pushes.
 
-1. **Prompt**: you describe a feature.
-2. **Architect**: runs [Spec Kit](https://github.com/github/spec-kit) and produces specs, a plan and tasks. You approve.
-3. **Devs (parallel)**: one agent per spec, each in its own git worktree, up to a configurable limit. Each Dev is a live chat you can talk to.
-4. **Tests**: validates each spec's acceptance criteria. Failures go back to the dev.
-5. **Review**: final review, then merge.
+## Use
+Needs Node 24.8+, git and a logged-in Claude Code. No API key.
 
-## Canvas
+```sh
+npm install && npm link
+cd your-project
+cadenza check tasks
+cadenza run tasks
+```
 
-- Infinite grid with zoom and pan, any number of blocks.
-- Block types: Prompt, Architect, Dev (chat), Tests, Review, Chat.
-- Two kinds of links: **flow** (output feeds the next block) and **conversation** (two agents exchange messages).
-- Live status, current task and activity on every block.
+A task file:
 
-## Design principles
+```markdown
+---
+id: export-csv
+title: Export orders as CSV
+depends_on: [orders]
+acceptance:
+  - name: export tests
+    command: npm test -- export
+protected:
+  - tests/acceptance/**
+---
+Add an endpoint that exports the orders of a month as CSV.
+```
 
-- Runs locally on macOS, Windows and Linux.
-- Drives the official Claude Code CLI you already have. No API keys stored, no auth tricks.
-- Concurrency limit and a "pause all" button, because every running agent uses your plan's quota.
-- Spec Kit command names are configurable (they have changed between versions).
+Optional `.cadenza/config.yaml`: `concurrency` (3), `setup` (such as `npm ci`), `base`, `model`,
+`permission_mode`, `allowed_tools`, `protected`.
 
-## Architecture (planned)
+When a task needs you: `cadenza retry <run> <task> -m "hint"`, or fix it in its worktree and run
+`cadenza verify <run> <task>`.
 
-| Layer | Choice |
-| --- | --- |
-| Core | TypeScript: scheduler, worktree manager, agent runner (`claude -p`) |
-| Events | Claude Code hooks -> local server -> WebSocket |
-| UI | React + React Flow canvas |
-| Shell | Electron (Tauri possible later) |
-| Releases | GitHub Actions builds for macOS, Windows, Linux |
+**Safety.** Agents and acceptance commands run with your user's permissions. Run only task files you trust.
+Your global CLAUDE.md, hooks and MCP servers are not loaded into the agents.
 
-See `docs/ARCHITECTURE.md`.
+## Development
+`npm test` uses a fake Claude Code and spends no quota. `npm run typecheck` checks types.
 
 ## License
-
 MIT. See `LICENSE`.
