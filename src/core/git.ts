@@ -65,6 +65,14 @@ export async function hideFiles(cwd: string, paths: string[], names: string[]) {
   const hidden = all.filter((f) => names.includes(basename(f)) || paths.some((p) => f === p || f.startsWith(`${p}/`)))
   for (const file of hidden) rmSync(join(cwd, file), { force: true })
   await commitAll(cwd, 'base')
+  // A commit without parents: the usual "git log" and "git show" do not lead back to the hidden files.
+  const root = await git(cwd, ...(await identity(cwd)), 'commit-tree', 'HEAD^{tree}', '-m', 'base')
+  await git(cwd, 'reset', '--hard', '--quiet', root)
+}
+
+/** Puts files from another commit in place for a check. discardChanges removes them again. */
+export async function overlay(cwd: string, from: string, paths: string[]) {
+  if (paths.length) await git(cwd, 'checkout', from, '--', ...paths)
 }
 
 /** Drops what test commands left behind. Only call it right after commitAll. */

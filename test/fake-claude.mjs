@@ -7,7 +7,11 @@ const say = (e) => process.stdout.write(JSON.stringify(e) + '\n')
 if (args[0] === 'auth') { say({ loggedIn: !process.env.FAKE_LOGGED_OUT }); process.exit(0) }
 const dir = process.env.FAKE_DIR
 const reviewing = args.includes('--tools')
-const cwd = basename(process.cwd())
+// Folders in a comparison have neutral names, so the saved state says which execution this is.
+const folder = basename(process.cwd())
+const state = JSON.parse(readFileSync(join('../../../.cadenza/runs', basename(dirname(process.cwd())), 'state.json'), 'utf8'))
+const self = Object.values(state.tasks).find((t) => basename(t.branch) === folder)
+const cwd = self.id + (self.restarts ? `--x${self.restarts + 1}` : '')
 const task = reviewing ? `${cwd}.review` : cwd
 const prompt = readFileSync(0, 'utf8')
 const calls = join(dir, `${task}.calls`)

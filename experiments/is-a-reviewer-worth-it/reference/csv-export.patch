@@ -1,0 +1,79 @@
+diff --git a/src/app.ts b/src/app.ts
+index 287f97a..94923bd 100644
+--- a/src/app.ts
++++ b/src/app.ts
+@@ -20,6 +20,13 @@ export function createApp({ db, clock }: Options) {
+     }
+     if (path === 'GET /rooms') return sendJson(res, 200, bookings.rooms())
+     if ((match = /^GET \/rooms\/(\d+)\/bookings$/.exec(path))) return sendJson(res, 200, bookings.listDay(Number(match[1]), url.searchParams.get('date')))
++    if ((match = /^GET \/rooms\/(\d+)\/bookings\.csv$/.exec(path))) {
++      auth.require(req)
++      const month = url.searchParams.get('month')
++      const csv = bookings.exportMonth(Number(match[1]), month)
++      res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="bookings-${Number(match[1])}-${month}.csv"` })
++      return res.end(csv)
++    }
+     if (path === 'POST /bookings') {
+       const user = auth.require(req)
+       return sendJson(res, 201, bookings.create(user, await readJson(req)))
+diff --git a/src/bookings.ts b/src/bookings.ts
+index d00e4b8..171de0a 100644
+--- a/src/bookings.ts
++++ b/src/bookings.ts
+@@ -1,7 +1,7 @@
+ import type { DatabaseSync } from 'node:sqlite'
+ import type { User } from './auth.ts'
+ import { HttpError } from './http.ts'
+-import { dayRange } from './time.ts'
++import { dayRange, startOfDay, toLocalIso } from './time.ts'
+ 
+ export type Room = { id: number; name: string; timezone: string; bufferMinutes: number }
+ type Row = { id: number; room_id: number; title: string; starts_at: number; ends_at: number; cancelled_at: number | null }
+@@ -19,6 +19,11 @@ function parseInstant(value: unknown, field: string): number {
+   return instant
+ }
+ 
++function csvCell(text: string): string {
++  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text
++  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
++}
++
+ export function createBookings(db: DatabaseSync, clock: () => number) {
+   const log = (bookingId: number, user: User, action: 'created' | 'cancelled') =>
+     db.prepare('INSERT INTO booking_log (booking_id, user_email, action, at) VALUES (?, ?, ?, ?)').run(bookingId, user.email, action, clock())
+@@ -39,6 +44,16 @@ export function createBookings(db: DatabaseSync, clock: () => number) {
+       return rows.map(toJson)
+     },
+ 
++    exportMonth(roomId: number, text: string | null): string {
++      const { timezone } = this.room(roomId)
++      const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(text ?? '')
++      if (!match) throw new HttpError(400, 'invalid_month', 'Use a month such as 2026-03')
++      const [year, month] = [Number(match[1]), Number(match[2])]
++      const rows = db.prepare('SELECT * FROM bookings WHERE room_id = ? AND cancelled_at IS NULL AND starts_at >= ? AND starts_at < ? ORDER BY starts_at, id')
++        .all(roomId, startOfDay(year, month, 1, timezone), startOfDay(year, month + 1, 1, timezone)) as Row[]
++      return ['id,title,starts_at,ends_at', ...rows.map((r) => [r.id, csvCell(r.title), toLocalIso(r.starts_at, timezone), toLocalIso(r.ends_at, timezone)].join(','))].map((line) => `${line}\r\n`).join('')
++    },
++
+     create(user: User, input: Record<string, unknown>) {
+       if (typeof input.roomId !== 'number') throw new HttpError(400, 'invalid_room', '"roomId" must be a number')
+       const room = this.room(input.roomId)
+diff --git a/src/time.ts b/src/time.ts
+index b8dc2c2..cab55c2 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -23,6 +23,14 @@ export function startOfDay(year: number, month: number, day: number, timeZone: s
+   return wall - offsetAt(wall, timeZone)
+ }
+ 
++/** Local time with its offset, such as 2026-06-02T09:00:00-04:00. */
++export function toLocalIso(instant: number, timeZone: string): string {
++  const offset = offsetAt(instant, timeZone)
++  const minutes = Math.abs(offset) / 60_000
++  const two = (n: number) => String(n).padStart(2, '0')
++  return `${new Date(instant + offset).toISOString().slice(0, 19)}${offset < 0 ? '-' : '+'}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`
++}
++
+ export function parseDate(text: string | null): { year: number; month: number; day: number } {
+   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '')
+   if (match) {

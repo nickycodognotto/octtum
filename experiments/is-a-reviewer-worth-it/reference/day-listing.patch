@@ -1,0 +1,44 @@
+diff --git a/src/bookings.ts b/src/bookings.ts
+index d00e4b8..e2578c8 100644
+--- a/src/bookings.ts
++++ b/src/bookings.ts
+@@ -34,7 +34,7 @@ export function createBookings(db: DatabaseSync, clock: () => number) {
+ 
+     listDay(roomId: number, date: string | null) {
+       const { from, to } = dayRange(date, this.room(roomId).timezone)
+-      const rows = db.prepare('SELECT * FROM bookings WHERE room_id = ? AND cancelled_at IS NULL AND starts_at >= ? AND starts_at < ? ORDER BY starts_at, id')
++      const rows = db.prepare('SELECT * FROM bookings WHERE room_id = ? AND cancelled_at IS NULL AND ends_at > ? AND starts_at < ? ORDER BY starts_at, id')
+         .all(roomId, from, to) as Row[]
+       return rows.map(toJson)
+     },
+diff --git a/src/time.ts b/src/time.ts
+index b8dc2c2..7717827 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -20,7 +20,18 @@ export function offsetAt(instant: number, timeZone: string): number {
+ /** The instant when a calendar day begins in a time zone. Days outside the month roll over, as in Date.UTC. */
+ export function startOfDay(year: number, month: number, day: number, timeZone: string): number {
+   const wall = Date.UTC(year, month - 1, day)
+-  return wall - offsetAt(wall, timeZone)
++  const isOnDay = (instant: number) => instant + offsetAt(instant, timeZone) >= wall
++  // Zones are at most 14 hours from UTC. The local date never goes back over midnight for good, so search by minute.
++  let before = wall - 15 * 3_600_000
++  let after = wall + 15 * 3_600_000
++  // When the clock goes back over midnight, the last crossing is the one that counts.
++  for (let t = after; t > before; t -= 900_000) if (!isOnDay(t - 900_000)) { before = t - 900_000; after = t; break }
++  while (after - before > 1000) {
++    const middle = before + Math.floor((after - before) / 2000) * 1000
++    if (isOnDay(middle)) after = middle
++    else before = middle
++  }
++  return after
+ }
+ 
+ export function parseDate(text: string | null): { year: number; month: number; day: number } {
+@@ -37,5 +48,5 @@ export function parseDate(text: string | null): { year: number; month: number; d
+ export function dayRange(date: string | null, timeZone: string): { from: number; to: number } {
+   const { year, month, day } = parseDate(date)
+   const from = startOfDay(year, month, day, timeZone)
+-  return { from, to: from + 24 * 60 * 60 * 1000 }
++  return { from, to: startOfDay(year, month, day + 1, timeZone) }
+ }

@@ -13,7 +13,7 @@ export type Task = {
   timeoutMinutes: number
   verifyTimeoutMinutes: number
   /** Set when this is one execution of a comparison. */
-  cell?: { task: string; config: string; repetition: number }
+  cell?: { task: string; config: string; repetition: number; /** Neutral name for branch and folder: agents can see it. */ slug: string }
 }
 export type Instructions = { source: 'project' | 'none' } | { source: 'file'; name: string; text: string }
 /** Everything about how the agents are run. Files are read at the start, so a run never changes midway. */
@@ -41,6 +41,8 @@ export type Experiment = {
   tasks: Task[]
   /** Absolute paths that would tell an agent it is part of an experiment. */
   files: string[]
+  /** Absolute paths of tests that are only present while Cadenza checks the work. */
+  hiddenTests: string[]
 }
 
 export class ValidationError extends Error {
@@ -200,8 +202,8 @@ export function loadExperiment(file: string): Experiment {
   const where = basename(file)
   const folder = dirname(file)
   const raw = readYaml(readFileSync(file, 'utf8'), where, problems)
-  unknownKeys(raw, ['name', 'question', 'tasks', 'repetitions', 'concurrency', 'configs'], where, problems)
-  const { name, question, tasks: taskFolder, repetitions = 3, concurrency, configs } = raw
+  unknownKeys(raw, ['name', 'question', 'tasks', 'repetitions', 'concurrency', 'configs', 'hide', 'hidden_tests'], where, problems)
+  const { name, question, tasks: taskFolder, repetitions = 3, concurrency, configs, hide = [], hidden_tests: hiddenTests = [] } = raw
   if (!isText(name)) problems.push(`${where}: "name" is required`)
   if (question !== undefined && !isText(question)) problems.push(`${where}: "question" must be text`)
   for (const [key, value] of Object.entries({ repetitions, concurrency }))
@@ -216,6 +218,13 @@ export function loadExperiment(file: string): Experiment {
     harnesses[id] = parseHarness(value ?? {}, folder, place, problems)
   }
   const files = [resolve(file)]
+  const paths = (key: string, value: unknown) => {
+    if (!isTextList(value)) problems.push(`${where}: "${key}" must be a list of paths`)
+    else for (const path of value) if (!existsSync(resolve(folder, path))) problems.push(`${where}: "${key}" path not found: ${path}`)
+    return isTextList(value) ? value.map((path) => resolve(folder, path)) : []
+  }
+  files.push(...paths('hide', hide))
+  const tests = paths('hidden_tests', hiddenTests)
   if (isRecord(configs)) for (const c of Object.values(configs)) if (isRecord(c))
     for (const f of [c.settings, c.instructions]) if (isText(f) && f !== 'project' && f !== 'none') files.push(resolve(folder, f))
   let tasks: Task[] = []
@@ -229,7 +238,7 @@ export function loadExperiment(file: string): Experiment {
   }
   for (const task of tasks) if (task.dependsOn.length) problems.push(`${task.id}: "depends_on" is not allowed in a comparison; tasks must be independent`)
   if (problems.length) throw new ValidationError(problems)
-  return { name: name as string, question: question as string | undefined, repetitions: repetitions as number, concurrency: concurrency as number | undefined, harnesses, tasks, files }
+  return { name: name as string, question: question as string | undefined, repetitions: repetitions as number, concurrency: concurrency as number | undefined, harnesses, tasks, files, hiddenTests: tests }
 }
 
 /** One task per execution. The order of configurations rotates, so none always runs first. */
@@ -240,7 +249,7 @@ export function matrix(experiment: Pick<Experiment, 'harnesses' | 'repetitions' 
     for (const [index, task] of experiment.tasks.entries())
       for (let i = 0; i < configs.length; i++) {
         const config = configs[(i + index + repetition) % configs.length]!
-        cells.push({ ...task, id: `${task.id}--${config}--${repetition}`, cell: { task: task.id, config, repetition } })
+        cells.push({ ...task, id: `${task.id}--${config}--${repetition}`, cell: { task: task.id, config, repetition, slug: `${task.id}-${cells.length + 1}` } })
       }
   return cells
 }

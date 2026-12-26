@@ -1,6 +1,6 @@
 # 003 - Demo repository and experiment
 
-Status: Draft · Depends on: 001, 002
+Status: Approved (2026-12-25), ready for the pilot · Depends on: 001, 002
 
 ## Goal
 A public, repeatable experiment that shows what Cadenza measures, for a reader who has five minutes.
@@ -17,7 +17,7 @@ projects. Five tasks as 001 task files:
 | Add an owner to existing records (migration) | existing data and rollback |
 | Fix a time-zone bug | finding the cause in existing code |
 
-Acceptance tests are ready before any run, reviewed by a human, live in `tests/acceptance/` and are protected,
+Acceptance tests are **hidden from the agents** (002, hidden tests), are ready before any run, reviewed by a human, live in `tests/acceptance/` and are protected,
 together with the test configuration. They use a fake clock where time matters. The tasks are independent.
 
 ## Experiment
@@ -33,7 +33,8 @@ Question: **does a reviewer improve a Sonnet dev enough to justify its cost, and
 (3 attempts each) and 75 for each reviewed one (dev, reviewer, fix pass, 2 retries).
 
 ## Steps
-1. Each acceptance test fails on the base commit and passes with a reference solution kept outside the repo.
+1. Each acceptance test fails on the base commit and passes with a reference solution kept outside the repo
+   (`experiments/is-a-reviewer-worth-it/reference/`). Rehearse the whole experiment with them, without quota.
 2. Pilot: 1 repetition. If every configuration passes everything, the tasks are too easy to tell them apart;
    make them harder and pilot again. Do not tune tasks to favour a configuration. Pilot results are not
    mixed with the final ones, and the write-up says that a pilot was used to adjust difficulty.

@@ -24,9 +24,9 @@ function setup(t: TestContext, specs: Parameters<typeof project>[1], yaml = YAML
   const p = project(t, specs, { files: { 'exp.yaml': yaml, ...files } })
   for (const [name, steps] of Object.entries(plans)) writeFileSync(join(p.fake, `${name}.json`), JSON.stringify(steps))
   const create = () => {
-    const { name, question, repetitions, harnesses, tasks, concurrency, files: secret } = loadExperiment(join(p.repo, 'exp.yaml'))
+    const { name, question, repetitions, harnesses, tasks, concurrency, files: secret, hiddenTests } = loadExperiment(join(p.repo, 'exp.yaml'))
     const cells = matrix({ repetitions, harnesses, tasks })
-    return Engine.create(p.repo, cells, { ...loadConfig(p.repo), concurrency: concurrency ?? 3 }, (e) => p.events.push(e), { name, question, repetitions, harnesses, hidden: secret.map((f) => relative(p.repo, f)) })
+    return Engine.create(p.repo, cells, { ...loadConfig(p.repo), concurrency: concurrency ?? 3 }, (e) => p.events.push(e), { name, question, repetitions, harnesses, hidden: secret.map((f) => relative(p.repo, f)), hiddenTests: hiddenTests.map((f) => relative(p.repo, f)) })
   }
   return { ...p, create }
 }
@@ -107,6 +107,22 @@ test('instructions and settings reach the agent; the experiment itself stays hid
   assert.deepEqual([system('a--project--1'), system('a--none--1'), system('a--file--1')], ['PROJECT RULES', undefined, 'OTHER RULES'])
   const { args } = p.calls('a--file--1')[0]!
   assert.deepEqual(JSON.parse(args[args.indexOf('--settings') + 1]!), { hooks: { Stop: [] }, claudeMdExcludes: ['**/CLAUDE.md'] })
+})
+
+test('hidden tests are only there during checks, and neither folder nor history gives the setup away', async (t) => {
+  const yaml = ONCE + 'hide: [notes]\nhidden_tests: [tests/secret]\n'
+  const p = setup(t, { a: { checks: ['sh tests/secret/check.sh'], protected: ['tests/secret/**', 'README.md'] } }, yaml, { 'a--solo': [{}, { write: { 'a.txt': 'x' } }] },
+    { 'tests/secret/check.sh': 'test -f a.txt || { echo NEEDS-A; exit 1; }', 'notes/why.md': 'experiment' })
+  const { tasks } = await (await p.create()).start()
+  const solo = tasks['a--solo--1']!
+  assert.deepEqual([solo.status, solo.attempts, solo.peeked], ['verified', 2, false])
+  assert.equal(p.git('ls-tree', '-r', '--name-only', solo.branch), 'README.md\na.txt')
+  assert.doesNotMatch(p.git('log', '--stat', '--format=%s', solo.branch), /secret|notes/)
+  assert.doesNotMatch(solo.branch, /solo/)
+  const [first, second] = p.calls('a--solo--1')
+  assert.doesNotMatch(first!.prompt + first!.args.join(' '), /secret/)
+  assert.match(first!.prompt, /Do not change files matching: README\.md\./)
+  assert.match(second!.prompt, /NEEDS-A/)
 })
 
 test('bad experiments are refused, and nothing starts without a yes', (t) => {

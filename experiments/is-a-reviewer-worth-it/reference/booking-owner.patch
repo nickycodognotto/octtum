@@ -1,0 +1,98 @@
+diff --git a/src/bookings.ts b/src/bookings.ts
+index d00e4b8..0964031 100644
+--- a/src/bookings.ts
++++ b/src/bookings.ts
+@@ -4,10 +4,10 @@ import { HttpError } from './http.ts'
+ import { dayRange } from './time.ts'
+ 
+ export type Room = { id: number; name: string; timezone: string; bufferMinutes: number }
+-type Row = { id: number; room_id: number; title: string; starts_at: number; ends_at: number; cancelled_at: number | null }
++type Row = { id: number; room_id: number; title: string; starts_at: number; ends_at: number; cancelled_at: number | null; owner_id: number }
+ 
+ const toJson = (row: Row) => ({
+-  id: row.id, roomId: row.room_id, title: row.title,
++  id: row.id, roomId: row.room_id, title: row.title, ownerId: row.owner_id,
+   startsAt: new Date(row.starts_at).toISOString(), endsAt: new Date(row.ends_at).toISOString(),
+ })
+ 
+@@ -47,14 +47,17 @@ export function createBookings(db: DatabaseSync, clock: () => number) {
+       const startsAt = parseInstant(input.startsAt, 'startsAt')
+       const endsAt = parseInstant(input.endsAt, 'endsAt')
+       if (endsAt <= startsAt) throw new HttpError(400, 'invalid_time', '"endsAt" must be after "startsAt"')
+-      const row = db.prepare('INSERT INTO bookings (room_id, title, starts_at, ends_at) VALUES (?, ?, ?, ?) RETURNING *').get(room.id, title, startsAt, endsAt) as Row
++      const row = db.prepare('INSERT INTO bookings (room_id, title, starts_at, ends_at, owner_id) VALUES (?, ?, ?, ?, ?) RETURNING *').get(room.id, title, startsAt, endsAt, user.id) as Row
+       log(row.id, user, 'created')
+       return toJson(row)
+     },
+ 
+     cancel(user: User, id: number) {
+-      const { changes } = db.prepare('UPDATE bookings SET cancelled_at = ? WHERE id = ? AND cancelled_at IS NULL').run(clock(), id)
+-      if (!changes) throw new HttpError(404, 'booking_not_found', 'There is no such booking')
++      const booking = db.prepare('SELECT b.owner_id AS owner, r.manager_id AS manager FROM bookings b JOIN rooms r ON r.id = b.room_id WHERE b.id = ? AND b.cancelled_at IS NULL')
++        .get(id) as { owner: number; manager: number } | undefined
++      if (!booking) throw new HttpError(404, 'booking_not_found', 'There is no such booking')
++      if (user.id !== booking.owner && user.id !== booking.manager) throw new HttpError(403, 'not_owner', 'Only the owner or the room manager can cancel this booking')
++      db.prepare('UPDATE bookings SET cancelled_at = ? WHERE id = ?').run(clock(), id)
+       log(id, user, 'cancelled')
+     },
+   }
+diff --git a/src/migrations.ts b/src/migrations.ts
+index 69a5be8..fc94866 100644
+--- a/src/migrations.ts
++++ b/src/migrations.ts
+@@ -2,6 +2,25 @@ import type { DatabaseSync } from 'node:sqlite'
+ 
+ export type Migration = { name: string; up: (db: DatabaseSync) => void; down: (db: DatabaseSync) => void }
+ 
++/**
++ * SQLite cannot add this kind of column, so the table is rebuilt. Dropping it deletes the log rows that refer to it
++ * (ON DELETE CASCADE), and foreign keys cannot be turned off inside a transaction: the log is put back afterwards.
++ */
++function rebuildBookings(db: DatabaseSync, columns: string, rows: string) {
++  db.exec(`
++    CREATE TEMP TABLE saved_log AS SELECT * FROM booking_log;
++    CREATE TABLE new_bookings (${columns}
++      CHECK (ends_at > starts_at)
++    );
++    INSERT INTO new_bookings ${rows};
++    DROP TABLE bookings;
++    ALTER TABLE new_bookings RENAME TO bookings;
++    CREATE INDEX bookings_by_room ON bookings (room_id, starts_at);
++    INSERT INTO booking_log SELECT * FROM saved_log;
++    DROP TABLE saved_log;
++  `)
++}
++
+ export const migrations: Migration[] = [
+   {
+     name: '001-initial',
+@@ -44,6 +63,29 @@ export const migrations: Migration[] = [
+     `),
+     down: (db) => db.exec('DROP TABLE booking_log;'),
+   },
++  {
++    name: '003-booking-owner',
++    up: (db) => rebuildBookings(db, `
++          id INTEGER PRIMARY KEY AUTOINCREMENT,
++          room_id INTEGER NOT NULL REFERENCES rooms(id),
++          title TEXT NOT NULL,
++          starts_at INTEGER NOT NULL,
++          ends_at INTEGER NOT NULL,
++          cancelled_at INTEGER,
++          owner_id INTEGER NOT NULL REFERENCES users(id),`, `
++      SELECT b.id, b.room_id, b.title, b.starts_at, b.ends_at, b.cancelled_at, coalesce(
++        (SELECT u.id FROM booking_log l JOIN users u ON lower(u.email) = lower(l.user_email)
++          WHERE l.booking_id = b.id AND l.action = 'created' ORDER BY l.id LIMIT 1),
++        r.manager_id)
++      FROM bookings b JOIN rooms r ON r.id = b.room_id`),
++    down: (db) => rebuildBookings(db, `
++          id INTEGER PRIMARY KEY AUTOINCREMENT,
++          room_id INTEGER NOT NULL REFERENCES rooms(id),
++          title TEXT NOT NULL,
++          starts_at INTEGER NOT NULL,
++          ends_at INTEGER NOT NULL,
++          cancelled_at INTEGER,`, 'SELECT id, room_id, title, starts_at, ends_at, cancelled_at FROM bookings'),
++  },
+ ]
+ 
+ /** Brings the database to the given number of migrations; to the latest by default. */

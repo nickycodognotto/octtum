@@ -7,7 +7,7 @@ export type TaskStatus = 'queued' | 'preparing' | 'running' | 'verifying' | 'ver
 /** Why a task needs a person. Only 'criteria' says something about the agent's work. */
 export type Problem = 'criteria' | 'baseline' | 'setup' | 'conflict' | 'crash' | 'other'
 export type Role = 'dev' | 'reviewer'
-export type Comparison = { name: string; question?: string; repetitions: number; harnesses: Record<string, Harness>; hidden: string[] }
+export type Comparison = { name: string; question?: string; repetitions: number; harnesses: Record<string, Harness>; hidden: string[]; hiddenTests: string[] }
 export type CriterionResult = { name: string; command: string; ok: boolean; timedOut: boolean; output: string }
 
 export type EventBody =
@@ -42,6 +42,8 @@ export type TaskState = {
   sessions: number
   /** Attempts that changed protected files. */
   violations: number
+  /** The agent went looking for the hidden tests outside its folder or in the git history. */
+  peeked: boolean
   /** Attempts finished in total, and in the current set (a human retry opens a new set). */
   attempts: number
   attemptsInSet: number
@@ -56,11 +58,13 @@ export type TaskState = {
   startedAt?: string
 }
 
+const looksOutside = (detail: string, tests: string[]) => tests.some((path) => detail.includes(path)) && /\bgit\b|\.\.\//.test(detail)
+
 function freshTask(run: string, task: Task, restarts = 0): TaskState {
   return {
-    id: task.id, title: task.title, status: 'queued', branch: `cadenza/${run}/${task.id}${restarts ? `--x${restarts + 1}` : ''}`,
+    id: task.id, title: task.title, status: 'queued', branch: `cadenza/${run}/${task.cell?.slug ?? task.id}${restarts ? `--x${restarts + 1}` : ''}`,
     attempts: 0, attemptsInSet: 0, passed: 0, total: task.acceptance.length, criteria: [], denied: [], warnings: [], workMs: 0,
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, models: [], versions: [], restarts, sessions: 0, violations: 0,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, models: [], versions: [], restarts, sessions: 0, violations: 0, peeked: false,
   }
 }
 
@@ -120,6 +124,7 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
         if (!task.models.includes(event.data.model)) task.models.push(event.data.model)
         if (!task.versions.includes(event.data.version)) task.versions.push(event.data.version)
       }
+      if (event.data.kind === 'tool' && looksOutside(event.data.detail, state.comparison?.hiddenTests ?? [])) task.peeked = true
       if (event.data.kind === 'denied' && !task.denied.includes(event.data.tool)) task.denied.push(event.data.tool)
       break
     case 'agent_finished':

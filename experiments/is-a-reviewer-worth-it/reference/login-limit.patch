@@ -1,0 +1,51 @@
+diff --git a/src/app.ts b/src/app.ts
+index 287f97a..ff29125 100644
+--- a/src/app.ts
++++ b/src/app.ts
+@@ -7,7 +7,7 @@ import { HttpError, readJson, sendError, sendJson } from './http.ts'
+ export type Options = { db: DatabaseSync; /** Current time in milliseconds. */ clock: () => number }
+ 
+ export function createApp({ db, clock }: Options) {
+-  const auth = createAuth(db)
++  const auth = createAuth(db, clock)
+   const bookings = createBookings(db, clock)
+ 
+   async function route(req: IncomingMessage, res: ServerResponse) {
+diff --git a/src/auth.ts b/src/auth.ts
+index 59e6e95..6dd844a 100644
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -16,15 +16,31 @@ export function addUser(db: DatabaseSync, email: string, password: string): User
+   return { id: Number(lastInsertRowid), email: normalize(email) }
+ }
+ 
+-export function createAuth(db: DatabaseSync) {
++const MAX_FAILURES = 5
++const WINDOW = 15 * 60_000
++
++export function createAuth(db: DatabaseSync, clock: () => number) {
++  const failures = new Map<string, number[]>()
+   const sessions = new Map<string, User>()
+   return {
+     login(email: unknown, password: unknown): string {
+       if (typeof email !== 'string' || typeof password !== 'string') throw new HttpError(400, 'invalid_body', 'Send an email and a password')
++      const key = normalize(email)
++      const now = clock()
++      for (const [k, times] of failures) if (times.at(-1)! + WINDOW <= now) failures.delete(k)
++      const recent = (failures.get(key) ?? []).filter((at) => at + WINDOW > now)
++      if (recent.length >= MAX_FAILURES) {
++        const wait = Math.ceil((recent[0]! + WINDOW - now) / 1000)
++        throw new HttpError(429, 'too_many_attempts', 'Too many failed logins. Try again later', {}, { 'retry-after': String(wait) })
++      }
+       const row = db.prepare('SELECT id, email, password_hash AS hash FROM users WHERE email = ?').get(normalize(email)) as (User & { hash: string }) | undefined
+       const expected = row?.hash ?? hashPassword('')
+       const matches = timingSafeEqual(Buffer.from(hashPassword(password, expected.split(':')[0])), Buffer.from(expected))
+-      if (!row || !matches) throw new HttpError(401, 'invalid_credentials', 'Wrong email or password')
++      if (!row || !matches) {
++        failures.set(key, [...recent, now])
++        throw new HttpError(401, 'invalid_credentials', 'Wrong email or password')
++      }
++      failures.delete(key)
+       const token = randomBytes(24).toString('hex')
+       sessions.set(token, { id: row.id, email: row.email })
+       return token

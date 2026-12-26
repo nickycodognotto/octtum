@@ -39,10 +39,15 @@ keys do not apply here, so that each configuration is fully described in the exp
 - **Fairness.** Interleave configurations in the queue. Use the clean environment from 001. Record the Claude
   Code version, the base commit and the exact model each session reported, since `sonnet` is an alias that
   moves. Do not use a fallback model.
-- **Blind.** The experiment file, the task files, `.cadenza/` and the files named by a configuration are removed from
+- **Hidden tests** (`hidden_tests: [paths]`). These files are absent from the agent's copy and put in place only while
+  Cadenza checks the work. The agent is told that unseen tests exist; it sees their output after a failed attempt.
+  Without this an agent can repeat until the tests pass, and a reviewer has nothing left to show. The report
+  counts executions that searched for them in the git history or outside the folder.
+- **Blind.** Folders and branches have neutral names, and the copy starts from a commit without history. `hide:
+  [paths]` removes anything else that would reveal the experiment. The experiment file, the task files, `.cadenza/` and the files named by a configuration are removed from
   the agent's copy, so it does not know that it is being compared. With `instructions` other than `project`,
-  CLAUDE.md and AGENTS.md are removed too: an agent opens them by itself otherwise (seen in a real run). They
-  remain in the git history, which an agent could still read.
+  CLAUDE.md and AGENTS.md are removed too: an agent opens them by itself otherwise (seen in a real run). The
+  original branch still exists in the same repository, so an agent that goes looking for it can read them.
 - **Cost guard.** Before starting, show the number of executions and the maximum number of agent
   sessions (retries and reviewers included), and ask for confirmation (`--yes` skips).
 - **Only whole executions count.** A crash, a usage limit or an interruption discards the execution and starts

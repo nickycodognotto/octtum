@@ -164,8 +164,8 @@ async function main(argv: string[]): Promise<number> {
       return 2
     }
     const { name, question, repetitions, harnesses } = experiment
-    const hidden = experiment.files.map((f) => relative(repo, realpathSync(f)).replaceAll('\\', '/')).filter((f) => !f.startsWith('..'))
-    return drive(await Engine.create(repo, cells, config, plainProgress(), { name, question, repetitions, harnesses, hidden }))
+    const inRepo = (files: string[]) => files.map((f) => relative(repo, realpathSync(f)).replaceAll('\\', '/')).filter((f) => !f.startsWith('..'))
+    return drive(await Engine.create(repo, cells, config, plainProgress(), { name, question, repetitions, harnesses, hidden: inRepo(experiment.files), hiddenTests: inRepo(experiment.hiddenTests) }))
   }
 
   if (!existsSync(join(repo, '.cadenza', 'runs', target))) {

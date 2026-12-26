@@ -61,6 +61,7 @@ configs:
 cadenza compare experiment.yaml   # shows how many agent sessions it may use, then asks
 ```
 
+Add `hidden_tests: [path]` to keep acceptance tests out of the agents' sight until the check.
 A configuration accepts `model`, `reviewer`, `instructions` (`project`, `none` or a file), `settings` (a Claude
 Code settings file, for hooks), `allowed_tools` and `permission_mode`. Tasks must be independent. Agents are not
 told that they are being compared.

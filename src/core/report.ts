@@ -17,6 +17,7 @@ export type Execution = {
   models: string[]
   versions: string[]
   warnings: string[]
+  peeked: boolean
   reason?: string
   excerpt?: string
 }
@@ -28,6 +29,7 @@ export type Results = {
   baseSha: string
   repetitions: number
   concurrency: number
+  hiddenTests: boolean
   configs: Record<string, Record<string, string>>
   tasks: { id: string; title: string }[]
   executions: Execution[]
@@ -77,7 +79,7 @@ export function buildResults(state: RunState, repo: string): Results {
     const outcome = t.status === 'verified' ? 'verified' : t.status === 'needs_human' && t.problem === 'criteria' ? 'failed' : 'not_measured'
     const failed = t.criteria.find((c) => !c.ok)
     return {
-      ...d.cell!, outcome, attempts: t.attempts, workMs: t.workMs, usage: t.usage, violations: t.violations, models: t.models, versions: t.versions,
+      task: d.cell!.task, config: d.cell!.config, repetition: d.cell!.repetition, outcome, peeked: t.peeked, attempts: t.attempts, workMs: t.workMs, usage: t.usage, violations: t.violations, models: t.models, versions: t.versions,
       warnings: t.warnings, reason: outcome === 'verified' ? undefined : (t.reason ?? t.status),
       excerpt: outcome === 'failed' && failed ? failed.output.trim().split('\n').slice(-12).join('\n').slice(-1200) : undefined,
     }
@@ -86,7 +88,7 @@ export function buildResults(state: RunState, repo: string): Results {
   const stamp = state.id.slice(0, 8)
   return redactor(repo)({
     name: comparison.name, question: comparison.question, run: state.id, date: `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6)}`,
-    baseSha: state.baseSha, repetitions: comparison.repetitions, concurrency: state.config.concurrency,
+    baseSha: state.baseSha, repetitions: comparison.repetitions, concurrency: state.config.concurrency, hiddenTests: comparison.hiddenTests.length > 0,
     configs: Object.fromEntries(Object.entries(comparison.harnesses).map(([id, h]) => [id, describe(h)])),
     tasks: [...tasks].map(([id, title]) => ({ id, title })), executions,
   })
@@ -146,6 +148,10 @@ function sections(r: Results): Section[] {
     `Base commit ${r.baseSha.slice(0, 10)}, up to ${r.concurrency} executions at once. Working time counts agent sessions only, not queueing or the acceptance commands.`,
   ]
   if (ids.some((id) => r.configs[id]!.Reviewer !== 'none')) limits.push('A configuration with a reviewer also gives the dev an extra pass. Compare reviewers with each other to separate the two effects.')
+  if (r.hiddenTests) {
+    const peeked = r.executions.filter((e) => e.peeked).length
+    limits.push(`The acceptance tests were not in the agents' folder; after a failed attempt the agent saw the test output. Executions that searched for them elsewhere: ${peeked}.`)
+  }
   const weak = unique(r.executions.flatMap((e) => e.warnings))
   if (weak !== 'unknown') limits.push(`Notes on the proof: ${weak}.`)
   return [

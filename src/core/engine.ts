@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { runAgent, type AgentResult } from './claude.ts'
 import { exec } from './exec.ts'
 import {
-  addWorktree, changedFiles, commitAll, discardChanges, git, head, hideFiles, ignoreLocally, isDirty, matching, mergeBranch, restoreFiles, testSetupChanges, tryGit,
+  addWorktree, changedFiles, commitAll, discardChanges, git, head, hideFiles, ignoreLocally, isDirty, overlay, matching, mergeBranch, restoreFiles, testSetupChanges, tryGit,
 } from './git.ts'
 import { RunLog, type Comparison, type CriterionResult, type LoggedEvent, type Problem, type Role, type RunState, type TaskStatus } from './log.ts'
 import type { Config, Harness, Task } from './tasks.ts'
@@ -308,7 +308,7 @@ export class Engine {
     })
     if (first && task.cell) {
       const instructions = this.harness(task).instructions.source === 'project' ? [] : ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']
-      await hideFiles(cwd, ['.cadenza', ...this.state.comparison!.hidden], instructions)
+      await hideFiles(cwd, ['.cadenza', ...this.state.comparison!.hidden, ...this.state.comparison!.hiddenTests], instructions)
     }
     if (signal.aborted) throw new Stopped()
     const startSha = state.startSha ?? (await head(cwd))
@@ -329,15 +329,19 @@ export class Engine {
 
   private async dev(task: Task, prompt: string | undefined, signal: AbortSignal, guard: () => void) {
     const harness = this.harness(task)
+    const hiddenTests = task.cell ? this.state.comparison!.hiddenTests : []
+    const hidden = hiddenTests.length > 0
+    // Naming a hidden path here would tell the agent where to look.
+    const globs = [...task.protected, ...this.state.config.protected].filter((g) => !hiddenTests.some((h) => g === h || g.startsWith(`${h}/`)))
     const { setup } = this.state.config
-    const commands = [...task.acceptance.map((c) => c.command), ...(setup ? [setup] : [])]
+    const commands = [...(hidden ? [] : task.acceptance.map((c) => c.command)), ...(setup ? [setup] : [])]
     const allowedTools = harness.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]
     const result = await this.session(task, 'dev', signal, guard, (interrupted) => {
       const next = prompt ?? (interrupted ? INTERRUPTED : undefined)
       const resume = next ? this.task(task.id).sessionId : undefined
       return {
         model: harness.model, permissionMode: harness.permissionMode, allowedTools, settings: harness.settings, resume,
-        prompt: resume ? next! : firstPrompt(task) + (next ? `\n\n${next}` : ''),
+        prompt: resume ? next! : firstPrompt(task, globs, hidden) + (next ? `\n\n${next}` : ''),
       }
     })
     return result.outcome
@@ -352,7 +356,7 @@ export class Engine {
     const shown = diff.length > MAX_DIFF ? `${diff.slice(0, MAX_DIFF)}\n[cut: read the files for the rest]` : diff
     const result = await this.session(task, 'reviewer', signal, guard, () => ({
       model: this.harness(task).reviewer!.model, permissionMode: 'dontAsk', allowedTools: READ_ONLY, onlyTools: READ_ONLY,
-      prompt: `Review the changes made for this task. You cannot edit files.\n\n# ${task.title}\n\n${task.body}\n\n## Done means\n${criteriaList(task)
+      prompt: `Review the changes made for this task. You cannot edit files.\n\n# ${task.title}\n\n${task.body}\n\n${doneMeans(task, Boolean(task.cell && this.state.comparison!.hiddenTests.length))
       }\n\n## Changes\n${shown || '(no changes)'}\n\nList only problems that make the result wrong or incomplete, each with the file and what to do. If there are none, answer exactly: ${NO_FINDINGS}`,
     }))
     if ((await isDirty(cwd)) || (await head(cwd)) !== sha) {
@@ -432,6 +436,7 @@ export class Engine {
 
   private async runCriteria(task: Task, cwd: string, slot: number, signal: AbortSignal): Promise<CriterionResult[]> {
     const results: CriterionResult[] = []
+    if (task.cell) await overlay(cwd, this.state.baseSha, this.state.comparison!.hiddenTests)
     for (const { name, command } of task.acceptance) {
       if (signal.aborted) break
       const result = await this.shell(command, cwd, slot, task.verifyTimeoutMinutes, signal)
@@ -478,7 +483,13 @@ const MAX_DIFF = 100_000
 const criteriaList = (task: Task) => task.acceptance.map((c) => `- ${c.name}: \`${c.command}\``).join('\n')
 const lastLine = (text: string) => text.trim().split('\n').at(-1)?.slice(0, 300) ?? ''
 
-function firstPrompt(task: Task): string {
-  const globs = task.protected.length ? `\nDo not change files matching: ${task.protected.join(', ')}.` : ''
-  return `# ${task.title}\n\n${task.body}\n\n## Done means\nThese commands succeed in this folder:\n${criteriaList(task)}\n\nWork only inside this folder. Do not create branches; your changes are committed for you.${globs}`
+function doneMeans(task: Task, hidden: boolean): string {
+  return hidden
+    ? `## Done means\nEverything asked above works. Tests that are not in this folder check it after you finish.`
+    : `## Done means\nThese commands succeed in this folder:\n${criteriaList(task)}`
+}
+
+function firstPrompt(task: Task, globs: string[], hidden: boolean): string {
+  const keep = globs.length ? `\nDo not change files matching: ${globs.join(', ')}.` : ''
+  return `# ${task.title}\n\n${task.body}\n\n${doneMeans(task, hidden)}\n\nWork only inside this folder. Do not create branches; your changes are committed for you.${keep}`
 }

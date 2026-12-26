@@ -1,0 +1,15 @@
+diff --git a/src/bookings.ts b/src/bookings.ts
+index d00e4b8..2283865 100644
+--- a/src/bookings.ts
++++ b/src/bookings.ts
+@@ -47,6 +47,10 @@ export function createBookings(db: DatabaseSync, clock: () => number) {
+       const startsAt = parseInstant(input.startsAt, 'startsAt')
+       const endsAt = parseInstant(input.endsAt, 'endsAt')
+       if (endsAt <= startsAt) throw new HttpError(400, 'invalid_time', '"endsAt" must be after "startsAt"')
++      const buffer = room.bufferMinutes * 60_000
++      const conflicts = db.prepare('SELECT id FROM bookings WHERE room_id = ? AND cancelled_at IS NULL AND starts_at < ? AND ends_at > ? ORDER BY starts_at, id')
++        .all(room.id, endsAt + buffer, startsAt - buffer).map((r) => r.id)
++      if (conflicts.length) throw new HttpError(409, 'overlap', 'The room is taken at that time', { conflicts })
+       const row = db.prepare('INSERT INTO bookings (room_id, title, starts_at, ends_at) VALUES (?, ?, ?, ?) RETURNING *').get(room.id, title, startsAt, endsAt) as Row
+       log(row.id, user, 'created')
+       return toJson(row)
