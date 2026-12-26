@@ -7,7 +7,7 @@ UI strings in the mock are in Portuguese and are quoted as-is below.
 
 ## Window (1440×910, dark theme)
 
-- **Top bar:** logo (three ascending bars: violet, teal, amber) + "Cadenza"; breadcrumb `meu-app / Login + pedidos`;
+- **Top bar:** logo (the pixel octopus in `assets/icon/`, ADR-026) + "Octtum"; breadcrumb `meu-app / Login + pedidos`;
   indicator `3/3 agentes ativos`; buttons **Pausar tudo** and **Executar fluxo** (primary, violet).
 - **Left sidebar:** Project (name and path, e.g. `~/projetos/meu-app`); Flows (active/stopped, e.g. "Login + pedidos · ativo",
   "Refactor billing · parado", "+ Novo fluxo"); Agent library to drag onto the canvas: Arquiteto, Dev (chat), Testes, Review, Chat,

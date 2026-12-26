@@ -1,4 +1,6 @@
-# Cadenza
+<img src="assets/icon/octtum.svg" width="128" height="128" alt="Octtum logo: a mint pixel octopus with eight arms">
+
+# Octtum
 
 Open-source desktop orchestrator for AI coding agents. Drag agents onto a zoomable
 canvas, wire them together, and let a team of Claude Code sessions turn one prompt

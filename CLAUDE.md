@@ -1,4 +1,4 @@
-# Cadenza — project conventions
+# Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
 Status: design stage. No app code yet.

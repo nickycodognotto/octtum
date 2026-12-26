@@ -1,6 +1,6 @@
-# Cadenza — briefing inicial para o Claude Code
+# Octtum — briefing inicial para o Claude Code
 
-Você (Claude Code) está começando o projeto **Cadenza** numa pasta vazia, dentro de `/projetos`. Leia este arquivo inteiro antes de agir. Ele contém: o contexto, as decisões já tomadas, o `README.md` que deve ser criado, a descrição do mock de interface, e a lista de tarefas desta sessão.
+Você (Claude Code) está começando o projeto **Octtum** numa pasta vazia, dentro de `/projetos`. Leia este arquivo inteiro antes de agir. Ele contém: o contexto, as decisões já tomadas, o `README.md` que deve ser criado, a descrição do mock de interface, e a lista de tarefas desta sessão.
 
 Regras de conduta para esta sessão:
 
@@ -12,7 +12,7 @@ Regras de conduta para esta sessão:
 
 ---
 
-## 1. O que é o Cadenza
+## 1. O que é o Octtum
 
 App desktop open source (macOS, Windows e Linux) para orquestrar vários agentes de programação rodando o **Claude Code** em paralelo. O usuário descreve uma feature; um agente **Arquiteto** gera specs com o **Spec Kit**; vários agentes **Dev** implementam as specs ao mesmo tempo, cada um numa git worktree; agentes de **Testes** e **Review** validam; tudo é visto e controlado num **canvas** com zoom, onde os blocos são ligados entre si.
 
@@ -29,7 +29,7 @@ Referências estudadas (para posicionamento, não para copiar): Morphy (propriet
 
 | Tema | Decisão |
 | --- | --- |
-| Nome | **Cadenza** (verificar disponibilidade no GitHub e no npm) |
+| Nome | **Octtum** (verificar disponibilidade no GitHub e no npm) |
 | Licença | **MIT** |
 | Plataformas | macOS, Windows, Linux |
 | Núcleo | TypeScript (scheduler, gerenciador de worktrees, runner de agentes) |
@@ -40,20 +40,20 @@ Referências estudadas (para posicionamento, não para copiar): Morphy (propriet
 | Eventos | Hooks do Claude Code -> servidor local -> WebSocket -> UI |
 | Releases | GitHub Actions gerando instaladores para os 3 sistemas |
 
-**Restrição importante:** o Cadenza deve controlar **somente o Claude Code oficial** (CLI `claude`, modo headless, ou o Agent SDK oficial). Não implemente extração/reuso de tokens OAuth da assinatura nem "patches de bypass": a Anthropic proíbe isso em apps de terceiros. Antes de distribuir, conferir os termos atuais da Anthropic sobre uso de Agent SDK/`claude -p` com planos de assinatura.
+**Restrição importante:** o Octtum deve controlar **somente o Claude Code oficial** (CLI `claude`, modo headless, ou o Agent SDK oficial). Não implemente extração/reuso de tokens OAuth da assinatura nem "patches de bypass": a Anthropic proíbe isso em apps de terceiros. Antes de distribuir, conferir os termos atuais da Anthropic sobre uso de Agent SDK/`claude -p` com planos de assinatura.
 
 ## 3. Tarefas desta sessão (nesta ordem)
 
 ### Tarefa A — Estrutura do repositório
 
-Na pasta atual (que deve se chamar `cadenza`), crie:
+Na pasta atual (que deve se chamar `octtum`), crie:
 
 ```
-cadenza/
+octtum/
 ├── README.md              (conteúdo exato da seção 4)
-├── LICENSE                (MIT, "Copyright (c) 2026 Cadenza contributors")
+├── LICENSE                (MIT, "Copyright (c) 2026 Octtum contributors")
 ├── CLAUDE.md              (convenções do projeto, curto: stack, regras, como rodar)
-├── package.json           (name cadenza, version 0.0.1, license MIT, private true)
+├── package.json           (name octtum, version 0.0.1, license MIT, private true)
 ├── .gitignore             (node_modules, dist, .worktrees, .env, .DS_Store)
 ├── .claude/agents/        (architect.md, dev.md, tester.md, reviewer.md — um prompt curto para cada)
 ├── docs/
@@ -68,20 +68,20 @@ Depois: `git init -b main` e um primeiro commit.
 
 ### Tarefa B — Ligar ao GitHub
 
-O usuário vai criar (ou já criou) um repositório vazio chamado `cadenza`.
+O usuário vai criar (ou já criou) um repositório vazio chamado `octtum`.
 
-1. Pergunte se prefere que você crie com `gh repo create cadenza --public --source=. ` (se `gh auth status` estiver autenticado) ou se ele passa a URL de um repositório que já criou.
+1. Pergunte se prefere que você crie com `gh repo create octtum --public --source=. ` (se `gh auth status` estiver autenticado) ou se ele passa a URL de um repositório que já criou.
 2. Configure o `origin`. Mostre `git remote -v` e **peça confirmação antes do primeiro `git push -u origin main`**.
 
 ### Tarefa C — Segundo cérebro (Obsidian)
 
-O usuário mantém um segundo cérebro em Obsidian. Objetivo: criar nele um espaço dedicado ao Cadenza e reaproveitar o que já existir de útil.
+O usuário mantém um segundo cérebro em Obsidian. Objetivo: criar nele um espaço dedicado ao Octtum e reaproveitar o que já existir de útil.
 
 1. **Encontre o vault.** Procure uma pasta com `.obsidian/` (comece por `~/Documents`, `~/Obsidian`, `~/vaults`, iCloud/Dropbox). Se houver mais de um candidato ou nenhum, **pergunte o caminho**. Se houver MCP/CLI do Obsidian configurado, pode usá-lo.
 2. **Leitura (somente leitura).** Mapeie a estrutura de pastas, os templates, as convenções (idioma, nomes de arquivo, frontmatter, tags, uso de `[[wikilinks]]`, notas diárias, MOCs/índices). Busque notas relacionadas a: Claude Code, agentes de IA, orquestração, Spec Kit, MCP, git worktree, Hermes, Morphy, projetos de software, preferências de stack, licenças, ideias de produto.
-3. **Relatório antes de escrever.** Mostre ao usuário: (a) estrutura do vault em poucas linhas, (b) a lista de notas existentes que são úteis ao Cadenza (com caminho e uma linha de por que), (c) onde pretende criar o espaço e o que vai criar. **Espere o "ok".**
-4. **Criação.** Crie uma pasta `Cadenza/` (ou o equivalente que seguir a convenção do vault) com, no mínimo:
-   - `Cadenza — Índice` (MOC): links para todas as notas abaixo e para as notas existentes relevantes (`[[wikilinks]]`)
+3. **Relatório antes de escrever.** Mostre ao usuário: (a) estrutura do vault em poucas linhas, (b) a lista de notas existentes que são úteis ao Octtum (com caminho e uma linha de por que), (c) onde pretende criar o espaço e o que vai criar. **Espere o "ok".**
+4. **Criação.** Crie uma pasta `Octtum/` (ou o equivalente que seguir a convenção do vault) com, no mínimo:
+   - `Octtum — Índice` (MOC): links para todas as notas abaixo e para as notas existentes relevantes (`[[wikilinks]]`)
    - `Visão e escopo` (o que é, para quem, o que não é)
    - `Arquitetura` (resumo e link para `docs/ARCHITECTURE.md` do repo)
    - `Decisões` (ADRs; espelhar `docs/DECISIONS.md`)
@@ -90,7 +90,7 @@ O usuário mantém um segundo cérebro em Obsidian. Objetivo: criar nele um espa
    - `Roadmap e backlog`
    - `Diário de desenvolvimento` (uma entrada por sessão, com data)
    Siga o frontmatter, as tags e o idioma que o vault já usa. Se existir template de projeto, use-o.
-5. **Não** altere nem apague notas existentes. Se quiser acrescentar um link do Cadenza num índice existente, proponha a edição e espere confirmação.
+5. **Não** altere nem apague notas existentes. Se quiser acrescentar um link do Octtum num índice existente, proponha a edição e espere confirmação.
 6. Não copie para o vault nada que pareça segredo (chaves, tokens, senhas).
 
 ### Tarefa D — Fechamento da sessão
@@ -103,7 +103,7 @@ Crie o arquivo `README.md` com exatamente o texto entre os marcadores abaixo (se
 
 <!-- INÍCIO README -->
 ````markdown
-# Cadenza
+# Octtum
 
 Open-source desktop orchestrator for AI coding agents. Drag agents onto a zoomable
 canvas, wire them together, and let a team of Claude Code sessions turn one prompt
@@ -157,7 +157,7 @@ O mock é um protótipo clicável (link privado do usuário, que você não cons
 
 **Janela (1440×910, tema escuro)**
 
-- **Barra superior:** logo (três barras ascendentes: violeta, verde-água, âmbar) + "Cadenza"; breadcrumb `meu-app / Login + pedidos`; indicador `3/3 agentes ativos`; botões **Pausar tudo** e **Executar fluxo**.
+- **Barra superior:** logo (três barras ascendentes: violeta, verde-água, âmbar) + "Octtum"; breadcrumb `meu-app / Login + pedidos`; indicador `3/3 agentes ativos`; botões **Pausar tudo** e **Executar fluxo**.
 - **Barra lateral esquerda:** Projeto (nome e caminho), Fluxos (ativo/parado, "+ Novo fluxo"), biblioteca de Agentes para arrastar ao canvas: Arquiteto, Dev (chat), Testes, Review, Chat.
 - **Canvas central:** fundo de pontos, zoom de 40% a 140% (botões −, +, ajustar à tela), minimapa no canto inferior direito.
 - **Barra de status:** Claude Code conectado, limite de 3 agentes simultâneos, número de worktrees, Spec Kit instalado.
@@ -221,7 +221,7 @@ UI (React Flow) <-> WebSocket <-> Server <-> Scheduler -> Agent runner (claude)
 1. Runner: `claude -p` (stream-json) ou Agent SDK? Como retomar uma sessão para o usuário "conversar" com um Dev no meio da execução?
 2. Como funciona a ligação de conversa: o agente só recebe mensagens entre turnos? Como acordar um agente ocioso?
 3. Permissões em modo headless: quais ferramentas liberar por padrão (`allowedTools`, modo de permissão) e como mostrar pedidos de aprovação na UI?
-4. Formato e local de persistência do grafo e do estado (arquivos em `.cadenza/` no repo do usuário? SQLite?).
+4. Formato e local de persistência do grafo e do estado (arquivos em `.octtum/` no repo do usuário? SQLite?).
 5. Integração com Spec Kit: `specify init` automático? Como ler `specs/` e dividir tarefas por Dev? Gate de aprovação das specs antes de soltar os Devs.
 6. Estratégia de merge e conflitos quando specs tocam os mesmos arquivos (o Arquiteto deve separar por área).
 7. Ciclo Testes -> Dev: quantas voltas antes de pedir ajuda humana?

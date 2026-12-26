@@ -18,7 +18,7 @@ UI (React Flow) <-> WebSocket <-> Server <-> Scheduler -> Agent runner (claude)
 
 ## Constraint
 
-Cadenza drives **only the official Claude Code** (the `claude` CLI in headless mode, or the official Agent SDK).
+Octtum drives **only the official Claude Code** (the `claude` CLI in headless mode, or the official Agent SDK).
 No extraction or reuse of subscription OAuth tokens, no bypass patches. Check Anthropic's current terms on
 using the Agent SDK / `claude -p` with subscription plans before distributing.
 
@@ -27,7 +27,7 @@ using the Agent SDK / `claude -p` with subscription plans before distributing.
 1. Runner: `claude -p` (stream-json) or Agent SDK? How do we resume a session so the user can "talk" to a Dev mid-run?
 2. How do conversation links work: does an agent only receive messages between turns? How do we wake an idle agent?
 3. Headless permissions: which tools are allowed by default (`allowedTools`, permission mode), and how are approval requests shown in the UI?
-4. Format and location of graph and state persistence (files in `.cadenza/` in the user's repo? SQLite?).
+4. Format and location of graph and state persistence (files in `.octtum/` in the user's repo? SQLite?).
 5. Spec Kit integration: automatic `specify init`? How do we read `specs/` and split tasks per Dev? An approval gate on specs before the Devs start.
 6. Merge and conflict strategy when specs touch the same files (the Architect should split by area).
 7. Tests -> Dev loop: how many rounds before asking for human help?
