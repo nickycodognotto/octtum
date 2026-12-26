@@ -16,7 +16,7 @@
     "typecheck": "tsc --noEmit",
     "app": "node src/app/build.ts && electron .",
     "pack": "node src/app/build.ts && electron-builder --dir",
-    "dist": "node src/app/build.ts && electron-builder"
+    "dist": "node src/app/build.ts && node src/app/engine.ts && electron-builder"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^6.0.0",

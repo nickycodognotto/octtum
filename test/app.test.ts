@@ -33,7 +33,7 @@ async function open(t: TestContext, specs: Parameters<typeof project>[1], extra:
   const app = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR', '--use-mock-keychain'], env: environment(p, extra), timeout: 20_000 })
   let closed = false
   app.on('close', () => { closed = true })
-  t.after(async () => { if (!closed) { await stub(app, 1).catch(() => {}); await app.close().catch(() => {}) } })
+  p.closeFirst(async () => { if (!closed) { await stub(app, 1).catch(() => {}); await app.close().catch(() => {}) } })
   const page = await app.firstWindow()
   page.setDefaultTimeout(10_000)
   const problems: string[] = []
@@ -84,7 +84,7 @@ test('from an empty start to a finished sample, without a terminal', LIMIT, asyn
   await page.getByRole('button', { name: /sample/ }).waitFor()
   const data = join(s.repo, '..', 'data', 'settings.json')
   await until(() => JSON.parse(readFileSync(data, 'utf8')).concurrency === 5)
-  assert.deepEqual(JSON.parse(readFileSync(data, 'utf8')), { concurrency: 5, recent: [realpathSync(join(s.repo, '..', 'sample'))], lang: 'pt' })
+  assert.deepEqual(JSON.parse(readFileSync(data, 'utf8')), { concurrency: 5, recent: [realpathSync.native(join(s.repo, '..', 'sample'))], lang: 'pt' })
   assert.deepEqual(s.problems, [])
   await app.close()
 })
@@ -135,7 +135,7 @@ test('leaving during a run asks first, and never leaves an agent behind', LIMIT,
 
   // The same run continues when the app opens again.
   const again = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR', '--use-mock-keychain'], env: environment(s), timeout: 20_000 })
-  t.after(() => again.close().catch(() => {}))
+  s.closeFirst(() => again.close().catch(() => {}))
   const page = await again.firstWindow()
   page.setDefaultTimeout(10_000)
   await page.getByRole('button', { name: /repo/ }).click()

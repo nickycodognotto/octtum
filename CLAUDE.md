@@ -1,7 +1,7 @@
 # Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: specs 001 (runner), 002 (comparison), 004 (interface) and 005 (desktop app; proven only on macOS) implemented. What is open and what comes next: `specs/README.md`. Scope: ADR-012.
+Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app) and 006 (any AI; service simulated so far) implemented. What is open and what comes next: `specs/README.md`. Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow), `src/app` (Electron).
@@ -10,7 +10,8 @@ Status: specs 001 (runner), 002 (comparison), 004 (interface) and 005 (desktop a
 
 ## Rules
 - Drive only the official Claude Code (`claude` CLI headless or the official Agent SDK). Never extract or reuse OAuth tokens, never add auth bypasses.
-- No API keys stored. No telemetry by default.
+- Every other AI runs in OpenCode, pinned (ADR-031, `docs/OPENCODE.md`).
+- API keys only encrypted by the system (ADR-034), never in files, logs or the page. No telemetry by default.
 - Spec Kit command names must be configurable.
 - One git worktree per Dev agent, under `.worktrees/`; respect the concurrency limit.
 - Code, file names and identifiers in English. Conversation and Obsidian notes in Portuguese.

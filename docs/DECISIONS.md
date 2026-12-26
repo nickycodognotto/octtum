@@ -171,3 +171,10 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Date: 2026-12-26 · Status: Accepted (with spec 006)
 - Decision: the event log and the raw output replace every known key by `[key]`. A session whose memory holds a key is deleted.
 - Reason: agents run commands, so one of them can print the key of its own engine.
+
+## ADR-034 — Where keys are kept
+- Date: 2026-12-26 · Status: Accepted (with spec 006)
+- Decision: the app encrypts keys with the system's own store (Electron `safeStorage`). Where a Linux system has none, a key lasts until the
+  app closes. The page can replace or remove a key and never receives it. `octtum` in a terminal reads the usual variables, such as `OPENAI_API_KEY`.
+- A connection is saved only after the service lists its models with that key. This costs nothing and does not prove that there is credit.
+- An old key is never sent to a new address, and only this computer can be reached without https.

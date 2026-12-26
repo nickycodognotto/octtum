@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
-import { isDirty, repoRoot } from '../core/git.ts'
+import { inRepo, isDirty, repoRoot } from '../core/git.ts'
 import { RunLog, type RunState, type TaskState } from '../core/log.ts'
 import { writeReport } from '../core/report.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError } from '../core/tasks.ts'
@@ -171,8 +171,7 @@ async function main(argv: string[]): Promise<number> {
       return 2
     }
     const { name, question, repetitions, harnesses } = experiment
-    const inRepo = (files: string[]) => files.map((f) => relative(repo, realpathSync(f)).replaceAll('\\', '/')).filter((f) => !f.startsWith('..'))
-    return drive(await Engine.create(repo, cells, config, plainProgress(), { name, question, repetitions, harnesses, hidden: inRepo(experiment.files), hiddenTests: inRepo(experiment.hiddenTests) }))
+    return drive(await Engine.create(repo, cells, config, plainProgress(), { name, question, repetitions, harnesses, hidden: inRepo(repo, experiment.files), hiddenTests: inRepo(repo, experiment.hiddenTests) }))
   }
 
   if (!existsSync(join(repo, '.octtum', 'runs', target))) {

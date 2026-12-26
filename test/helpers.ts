@@ -15,8 +15,13 @@ export const CLI = join(import.meta.dirname, '..', 'src', 'cli', 'main.ts')
 export const has = (file: string) => `test -f ${file}`
 
 export function project(t: TestContext, specs: Record<string, Spec>, options: { config?: string; files?: Record<string, string> } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'octtum-')))
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'octtum-')))
+  // Windows does not delete what a program still uses, so programs close first.
+  const closing: (() => unknown)[] = []
+  t.after(async () => {
+    for (const close of closing.reverse()) await close()
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
   const repo = join(root, 'repo')
   const fake = join(root, 'fake')
   mkdirSync(fake)
@@ -41,7 +46,7 @@ export function project(t: TestContext, specs: Record<string, Spec>, options: { 
   git('commit', '-qm', 'base')
   const events: LoggedEvent[] = []
   return {
-    repo, fake, git, events, put,
+    repo, fake, git, events, put, closeFirst: (close: () => unknown) => { closing.push(close) },
     create: () => Engine.create(repo, loadTasks(join(repo, 'tasks')), loadConfig(repo), (e) => events.push(e)),
     calls: (id: string): { prompt: string; args: string[] }[] => {
       const file = join(fake, `${id}.calls`)

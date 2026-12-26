@@ -1,6 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, matchesGlob, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, matchesGlob, relative, resolve } from 'node:path'
 import { exec } from './exec.ts'
 
 export async function tryGit(cwd: string, ...args: string[]) {
@@ -17,8 +17,14 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
 
 export async function repoRoot(cwd: string): Promise<string | undefined> {
   const result = await tryGit(cwd, 'rev-parse', '--show-toplevel')
-  return result.ok ? resolve(result.stdout.trim()) : undefined
+  return result.ok ? realPath(resolve(result.stdout.trim())) : undefined
 }
+
+/** Windows can call one folder by two names (`RUNNER~1`). Only the native call always gives the same one. */
+export const realPath = (path: string) => realpathSync.native(path)
+
+/** Paths relative to the repository, with `/`. Files outside of it are left out. */
+export const inRepo = (repo: string, files: string[]) => files.map((f) => relative(realPath(repo), realPath(f)).replaceAll('\\', '/')).filter((f) => !f.startsWith('..') && !isAbsolute(f))
 
 /** On a Mac without the developer tools, "git" exists but only offers to install them. */
 export async function hasGit(): Promise<boolean> {

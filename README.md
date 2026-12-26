@@ -18,6 +18,14 @@ commands pass.
 Octtum has its own window, for macOS, Windows and Linux. There is no public download yet: see `docs/INSTALL.md`.
 From this folder: `npm install && npm run app`.
 
+## Which AI
+Claude models use your login in Claude Code. In Settings you can also connect Anthropic, OpenAI, Google, OpenRouter, Ollama or any
+service that speaks the OpenAI API, with your own key. Those run in [OpenCode](https://opencode.ai), which comes with Octtum
+and does not use your own OpenCode settings. A model is written `service/model`, such as `openai/<model>`; the worker and the
+reviewer can be different. So far this was tested with a simulated service (see `docs/OPENCODE.md`).
+
+Keys are encrypted by your system. Agents run commands and could read the key they work with: use one with a spending limit.
+
 ## Use from the terminal
 Needs Node 24.8+, git and a logged-in Claude Code. No API key.
 

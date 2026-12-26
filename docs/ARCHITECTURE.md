@@ -10,7 +10,9 @@ browser (src/ui) <-- WebSocket, HTTP --> local server ----+          |          
 - **Event log** (`core/log.ts`, ADR-016): `.octtum/runs/<run>/events.jsonl` is the only source of truth.
   `core/state.ts` turns events into state. It has no Node imports, so the browser runs the same code.
 - **Engine** (`core/engine.ts`): dependency order, concurrency, attempts, reviewer, checks, usage limits, sleep.
-- **Agent** (`core/claude.ts`, ADR-013, 018): starts `claude -p` in a clean setup and translates stream-json.
+- **Agents** (`core/engines/`, ADR-013, 018, 031): `claude-code.ts` and `opencode.ts` start a program in a clean setup and translate its
+  events into the same ones. `index.ts` chooses by the name of the model.
+- **Services** (`core/services.ts`, `app/connections.ts`, ADR-033, 034): which AI can be used, the keys and their masking.
 - **Comparison** (`core/tasks.ts`, `core/report.ts`): tasks x setups x repetitions, hidden tests, report.
 - **App** (`app/`, ADR-024, 027, 028, 030): window, menu, notifications, recent projects, leaving during a run. `preload.ts` is the
   only thing the page can reach. `build.ts` writes `dist/app`; `electron-builder.yml` makes the installers.
