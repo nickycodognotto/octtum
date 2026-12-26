@@ -32,6 +32,9 @@ say({ type: 'system', subtype: 'init', session_id, model: `fake-${model}`, claud
 if (step.denied && step.command) say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tool-1', name: step.denied, input: { command: step.command } }] } })
 if (step.denied) say({ tool_use_id: 'tool-1', type: 'system', subtype: 'permission_denied', tool_name: step.denied, decision_reason: 'no approval surface' })
 for (const [file, text] of Object.entries(step.write ?? {})) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text) }
+// Waits for others to start, however slow the computer is.
+const started = () => readFileSync(join(dir, 'timeline'), 'utf8').split('\n').filter((l) => l.startsWith('start')).length
+for (let i = 0; step.meet && started() < step.meet && i < 400; i++) await new Promise((r) => setTimeout(r, 50))
 await new Promise((r) => setTimeout(r, step.sleep ?? 50))
 mark('end')
 if (step.limit) {
