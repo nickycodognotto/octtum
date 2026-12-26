@@ -165,6 +165,10 @@ test('median and redaction details', () => {
   assert.deepEqual([median([]), median([3, 1, 2]), median([1, 2, 3, 10])], [0, 2, 2.5])
   const clean = redactor('/work/app')
   assert.equal(clean('/work/app/.worktrees/1/a--x--1/src/a.ts and /home/ana/k'), '<repo>/src/a.ts and <home>/k')
+  const windows = redactor('C:\\Users\\ana\\app')
+  for (const path of ['C:\\Users\\ana\\app', 'C:/Users/ana/app', JSON.stringify('C:\\Users\\ana\\app').slice(1, -1)]) assert.equal(windows(`at ${path}/x.js`), 'at <repo>/x.js')
+  if (process.platform === 'win32') assert.equal(windows('at /c/Users/ana/app/.worktrees/1/a-2/x.js'), 'at <repo>/x.js')
+  for (const path of ['C:\\Users\\bia\\k', 'C:/Users/bia/k', '/c/Users/bia/k']) assert.doesNotMatch(windows(path), /bia|Users/)
   assert.equal(clean('tokens used: fine'), 'tokens used: fine')
 })
 

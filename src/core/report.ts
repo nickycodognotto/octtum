@@ -40,10 +40,17 @@ export type Results = {
 export function redactor(repo: string) {
   const user = userInfo().username
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // Windows writes one path in many ways: C:\\a, C:/a, and /c/a in the bash of git. In JSON the bars are doubled.
+  const any = (path: string) => {
+    const drive = /^([a-z]):(.*)$/i.exec(path)
+    const rest = (s: string) => s.split(/[\\/]/).map(escape).join('[\\\\/]+')
+    return drive ? `(?:${drive[1]}:|/${drive[1]})${rest(drive[2]!)}` : escape(path)
+  }
+  const flags = process.platform === 'win32' ? 'gi' : 'g'
   const rules: [RegExp, string][] = [
-    [new RegExp(`(/private)?${escape(repo)}(/\\.worktrees/[^/\\s]+/[^/\\s:'")]+)?`, 'g'), '<repo>'],
-    [new RegExp(escape(homedir()), 'g'), '<home>'],
-    [/(\/Users|\/home|[A-Z]:\\Users)[/\\][^/\\\s:'")]+/g, '<home>'],
+    [new RegExp(`(/private)?${any(repo)}([\\\\/]+\\.worktrees[\\\\/]+[^\\\\/\\s]+[\\\\/]+[^\\\\/\\s:'")]+)?`, flags), '<repo>'],
+    [new RegExp(any(homedir()), flags), '<home>'],
+    [/((?:\/[a-z])?\/Users|\/home|[A-Z]:[\\/]+Users)[/\\]+[^/\\\s:'")]+/g, '<home>'],
     [/(\/private)?\/(var\/folders|tmp)\/[^\s:'")]+/g, '<tmp>'],
     [/\b(sk-[\w-]{10,}|gh[pousr]_\w{10,}|github_pat_\w{10,}|AKIA\w{12,}|xox[a-z]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)/g, '<secret>'],
     [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, '$1 <secret>'],

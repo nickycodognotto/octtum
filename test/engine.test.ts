@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { has, project } from './helpers.ts'
 
 test('never more than the allowed agents at once', async (t) => {
-  const steps = (id: string) => [{ write: { [`${id}.txt`]: 'x' }, sleep: 300 }]
+  const steps = (id: string) => [{ write: { [`${id}.txt`]: 'x' }, sleep: 1000 }] // Longer than a slow computer takes to start the second.
   const p = project(t, { a: { steps: steps('a') }, b: { steps: steps('b') }, c: { steps: steps('c') } }, { config: 'concurrency: 2\n' })
   const state = await (await p.create()).start()
   assert.deepEqual(Object.values(state.tasks).map((x) => x.status), ['verified', 'verified', 'verified'])

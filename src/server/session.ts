@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import { claudeProblem } from '../core/claude.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
-import { git, hasGit, isDirty, repoRoot, tryGit } from '../core/git.ts'
+import { git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
 
@@ -100,7 +100,7 @@ export class Session {
     const repo = (this.repo ??= git && folder ? await repoRoot(folder) : undefined)
     const status: Status = {
       platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(),
-      folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realpathSync(this.sampleFolder) === repo,
+      folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realPath(this.sampleFolder) === repo,
     }
     if (!repo) return status
     status.commits = (await tryGit(repo, 'rev-parse', '--verify', '--quiet', 'HEAD')).ok
@@ -168,10 +168,9 @@ export class Session {
     const harness = (s: Setup): Harness => ({ ...config.harness, model: s.model || undefined, reviewer: s.reviewer ? { model: s.reviewer === 'default' ? undefined : s.reviewer } : undefined })
     const wrap = (experiment: Experiment) => {
       const { name, question, repetitions, harnesses } = experiment
-      const paths = (files: string[]) => files.map((f) => relative(repo, realpathSync(f)).replaceAll('\\', '/')).filter((f) => !f.startsWith('..'))
       return {
         tasks: matrix(experiment), source: experiment.tasks, config: { ...config, concurrency: experiment.concurrency ?? config.concurrency },
-        comparison: { name, question, repetitions, harnesses, hidden: paths(experiment.files), hiddenTests: paths(experiment.hiddenTests) },
+        comparison: { name, question, repetitions, harnesses, hidden: inRepo(repo, experiment.files), hiddenTests: inRepo(repo, experiment.hiddenTests) },
       }
     }
     if (request.kind === 'experiment') return wrap(loadExperiment(inside(request.file)))
