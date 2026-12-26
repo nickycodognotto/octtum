@@ -6,7 +6,7 @@ Runs a folder of task specs with parallel Claude Code agents, and calls a task d
 commands pass.
 
 > Status: the runner (001), the harness comparison (002), the interface (004), the desktop app (005), any AI (006) and the Architect (007) work. The public experiment (003)
-> is not published yet. What comes next is in `specs/`.
+> is not published yet. 
 
 ## How it works
 1. You write tasks as Markdown files with acceptance commands.

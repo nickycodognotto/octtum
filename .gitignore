@@ -4,3 +4,5 @@ dist/
 .env
 .DS_Store
 .octtum/runs/
+# Specs are private: they stay on the owner's computer.
+/specs/

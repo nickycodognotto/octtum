@@ -1,7 +1,7 @@
 # Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app), 006 (any AI; service simulated so far) and 007 (Architect) implemented. What is open and what comes next: `specs/README.md`. Scope: ADR-012.
+Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app), 006 (any AI; service simulated so far) and 007 (Architect) implemented. What is open and what comes next: `specs/README.md` (local only). Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow), `src/app` (Electron).
@@ -16,7 +16,7 @@ Status: specs 001 (runner), 002 (comparison), 004 (interface), 005 (desktop app)
 - One git worktree per Dev agent, under `.worktrees/`; respect the concurrency limit.
 - Code, file names and identifiers in English. Conversation and Obsidian notes in Portuguese.
 - Record every architecture decision in `docs/DECISIONS.md`.
-- When a spec is implemented, remove its folder from `specs/`. Keep what is still useful in `docs/` and what is still open in `specs/README.md`.
+- `specs/` is private and ignored by git: never commit, quote or push a spec. When a spec is implemented, remove its folder. Keep what is still useful in `docs/` and what is still open in `specs/README.md`.
 
 ## How to run
 `npm install`, `npm test` (fake Claude Code, no quota), `npm run typecheck`, `node src/cli/main.ts --help`, `node src/cli/main.ts ui`.
