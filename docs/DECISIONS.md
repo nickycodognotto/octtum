@@ -101,3 +101,24 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
   comparison repeats every execution that was in progress, passed or not; a normal run gives the attempt back.
 - Reason: in the first final round of the experiment a Mac slept for eight hours and ten executions "failed"
   only because sleeping used up their time limit.
+
+## ADR-022 — Cadenza is an installable app for anyone, not only a portfolio tool
+- Date: 2026-12-26 · Status: Accepted (direction); details in spec 005
+- Decision: ship a desktop app with installers for macOS, Windows and Linux. Electron stays (ADR-006) and reuses the
+  interface of 004 (see ADR-024). Asked for by the owner. Extends ADR-012.
+
+## ADR-023 — Any AI, by driving existing coding agents
+- Date: 2026-12-26 · Status: Accepted (with spec 006)
+- Decision: Claude Code for Claude and OpenCode for the other providers, behind one engine interface. No agent loop of our own.
+- Changes two rules once 006 is built: "No API keys stored" becomes "keys only in the system's encrypted store", and ADR-011
+  ("only the official Claude Code") becomes "Claude only through the official Claude Code; no use of its tokens".
+
+## ADR-024 — The app is not a website
+- Date: 2026-12-26 · Status: Accepted (direction, asked for by the owner); details in spec 005
+- Decision: Cadenza opens in its own window, with no browser, address or local web server. Supersedes ADR-017 and,
+  inside the app, ADR-020, once 005 is built. `cadenza ui` stays as a development tool.
+
+## ADR-025 — One Architect chat, before the run
+- Date: 2026-12-26 · Status: Accepted (with spec 007)
+- Decision: Cadenza asks whether the user already has specs; if not, a single chat writes the tasks and their tests. Nothing
+  runs before approval.
