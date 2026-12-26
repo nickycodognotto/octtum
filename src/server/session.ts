@@ -2,11 +2,11 @@ import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
-import { claudeProblem } from '../core/claude.ts'
+import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
 import { git, hasGit, isDirty, repoRoot, tryGit } from '../core/git.ts'
-import { lockOwner, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
+import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
 
 /** Who can act on a run: this interface, a terminal, or nobody because it is not running. */
@@ -204,14 +204,14 @@ export class Session {
 
   async start(request: StartRequest): Promise<string> {
     const { tasks, config, comparison } = await this.prepare(request)
-    await this.ready()
+    await this.ready(modelsOf(config, comparison))
     const engine = await Engine.create(this.root, tasks, config, undefined, comparison)
     this.drive(engine)
     return engine.log.run
   }
 
-  private async ready() {
-    const problem = await this.claudeProblem(true)
+  private async ready(models: (string | undefined)[]) {
+    const problem = await modelsProblem(models, this.root)
     if (problem) throw new UserError(problem)
   }
 
@@ -233,7 +233,8 @@ export class Session {
 
   private async reopen(run: string): Promise<Engine> {
     if (this.control(run) === 'terminal') throw new UserError('This run is controlled by a terminal. Use the command shown on the screen.')
-    await this.ready()
+    const { config, comparison } = RunLog.open(this.root, run).state
+    await this.ready(modelsOf(config, comparison))
     // Another click may have opened it while the check above was running.
     return this.engines.get(run) ?? Engine.open(this.root, run)
   }

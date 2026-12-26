@@ -1,11 +1,12 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { runAgent, type AgentResult } from './claude.ts'
+import { runAgent, type AgentResult } from './engines/index.ts'
 import { exec } from './exec.ts'
 import {
   addWorktree, changedFiles, commitAll, discardChanges, git, head, hideFiles, ignoreLocally, isDirty, overlay, matching, mergeBranch, restoreFiles, testSetupChanges, tryGit,
 } from './git.ts'
 import { RunLog, type Comparison, type CriterionResult, type LoggedEvent, type Problem, type Role, type RunState, type TaskStatus } from './log.ts'
+import { splitModel } from './services.ts'
 import type { Config, Harness, Task } from './tasks.ts'
 
 export const MAX_ATTEMPTS = 3
@@ -353,7 +354,7 @@ export class Engine {
       const next = prompt ?? (interrupted ? INTERRUPTED : undefined)
       const resume = next ? this.task(task.id).sessionId : undefined
       return {
-        model: harness.model, permissionMode: harness.permissionMode, allowedTools, settings: harness.settings, resume,
+        model: harness.model, permissionMode: harness.permissionMode, allowedTools, settings: harness.settings, resume, costSoFar: resume ? this.task(task.id).costs[resume] : undefined,
         prompt: resume ? next! : firstPrompt(task, globs, hidden) + (next ? `\n\n${next}` : ''),
       }
     })
@@ -388,7 +389,7 @@ export class Engine {
    */
   private async session(
     task: Task, role: Role, signal: AbortSignal, guard: () => void,
-    request: (interrupted: boolean) => Pick<Parameters<typeof runAgent>[0], 'model' | 'permissionMode' | 'allowedTools' | 'onlyTools' | 'settings' | 'resume' | 'prompt'>,
+    request: (interrupted: boolean) => Pick<Parameters<typeof runAgent>[0], 'model' | 'permissionMode' | 'allowedTools' | 'onlyTools' | 'settings' | 'resume' | 'costSoFar' | 'prompt'>,
   ): Promise<AgentResult> {
     let crashed = false
     for (let interrupted = false; ; interrupted = true) {
@@ -397,9 +398,10 @@ export class Engine {
         ...request(interrupted), cwd: this.worktree(task.id), instructions: this.harness(task).instructions, signal,
         timeoutMs: task.timeoutMinutes * 60_000,
         rawLog: join(this.log.dir, `${basename(this.task(task.id).branch)}.${this.task(task.id).attempts + 1}.${role}.raw.jsonl`),
+        home: join(this.log.dir, 'engines', `${basename(this.task(task.id).branch)}.${role}`),
         onEvent: (event) => this.log.append({ type: 'agent', data: { ...event, role } }, task.id),
       })
-      this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000), sessionId: result.sessionId, sessionCostUsd: result.sessionCostUsd } }, task.id)
+      this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000), sessionId: result.sessionId, sessionCostUsd: result.sessionCostUsd, forget: result.forget } }, task.id)
       guard()
       if (this.wokeAt >= began) {
         if (task.cell) throw new Restart(SLEPT)
@@ -412,15 +414,24 @@ export class Engine {
         if (task.cell) throw new Restart('usage limit')
         continue
       }
-      const message = lastLine(result.message ?? '')
-      if (task.cell) {
-        if (this.task(task.id).restarts < MAX_CRASH_RESTARTS) throw new Restart(`Claude Code failed: ${message}`)
-        throw new NeedsHuman('crash', `Claude Code kept failing: ${message}`)
+      if (result.outcome === 'unavailable') {
+        this.pause(result.message!)
+        await this.whileRunning(guard)
+        if (task.cell) throw new Restart(result.message!)
+        continue
       }
-      if (crashed) throw new NeedsHuman('crash', `Claude Code failed twice: ${message}`)
+      const message = lastLine(result.message ?? '')
+      const program = splitModel(this.modelOf(task, role))?.service ?? 'Claude Code'
+      if (task.cell) {
+        if (this.task(task.id).restarts < MAX_CRASH_RESTARTS) throw new Restart(`${program} failed: ${message}`)
+        throw new NeedsHuman('crash', `${program} kept failing: ${message}`)
+      }
+      if (crashed) throw new NeedsHuman('crash', `${program} failed twice: ${message}`)
       crashed = true
     }
   }
+
+  private modelOf(task: Task, role: Role) { return role === 'dev' ? this.harness(task).model : this.harness(task).reviewer?.model }
 
   private async whileRunning(guard: () => void) {
     guard()

@@ -23,6 +23,7 @@
     "@fontsource/ibm-plex-sans": "^6.0.0",
     "@xyflow/react": "^13.1.0",
     "esbuild": "^0.28.2",
+    "opencode-ai": "1.19.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ws": "^8.23.4",

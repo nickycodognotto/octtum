@@ -1,41 +1,8 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { exec } from './exec.ts'
-import type { Instructions } from './tasks.ts'
-
-export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number }
-export type AgentEvent =
-  | { kind: 'session'; sessionId: string; model: string; version: string }
-  | { kind: 'text'; text: string }
-  | { kind: 'tool'; tool: string; detail: string }
-  | { kind: 'denied'; tool: string; detail: string; command?: string }
-export type AgentResult = {
-  outcome: 'done' | 'timeout' | 'limit' | 'error' | 'aborted'
-  usage: Usage
-  durationMs: number
-  resetsAt?: number
-  sessionId?: string
-  /** Estimate by Claude Code at list prices, for the whole session so far: resuming continues the same total. */
-  sessionCostUsd?: number
-  /** The agent's final answer, or what went wrong. */
-  message?: string
-}
-export type AgentRequest = {
-  cwd: string
-  prompt: string
-  model?: string
-  permissionMode: string
-  allowedTools: string[]
-  /** Limits which tools exist at all, for a read-only session. */
-  onlyTools?: string[]
-  settings?: Record<string, unknown>
-  instructions: Instructions
-  resume?: string
-  timeoutMs: number
-  signal: AbortSignal
-  rawLog: string
-  onEvent: (event: AgentEvent) => void
-}
+import { exec } from '../exec.ts'
+import { connectionOf, KEY_VARIABLES, mask, splitModel } from '../services.ts'
+import type { AgentRequest, AgentResult, Usage } from './engine-types.ts'
 
 /** The program to start and what comes before its arguments. A script stands in for Claude Code in the tests. */
 function program(): [string, string[]] {
@@ -43,15 +10,16 @@ function program(): [string, string[]] {
   return other?.endsWith('.mjs') ? [process.execPath, [other]] : [other ?? 'claude', []]
 }
 
-/** Uses the installed, logged-in Claude Code. An API key in the shell would silently bill the API instead. */
-function agentEnv(): NodeJS.ProcessEnv {
+/** Uses the person's login. A key left in the shell would silently bill the API, so only a model that names Anthropic gets one. */
+function agentEnv(key?: string): NodeJS.ProcessEnv {
   const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } as NodeJS.ProcessEnv
   if (process.versions.electron && process.env.OCTTUM_CLAUDE) env.ELECTRON_RUN_AS_NODE = '1'
-  for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID']) delete env[key]
+  for (const name of [...KEY_VARIABLES, 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID']) delete env[name]
+  if (key) env.ANTHROPIC_API_KEY = key
   return env
 }
 
-export async function claudeProblem(cwd: string): Promise<string | undefined> {
+export async function claudeProblem(cwd: string, withKey = false): Promise<string | undefined> {
   let stdout = ''
   const [file, before] = program()
   try {
@@ -59,6 +27,7 @@ export async function claudeProblem(cwd: string): Promise<string | undefined> {
   } catch {
     return 'Claude Code was not found. Install it and make sure "claude" runs in this terminal.'
   }
+  if (withKey) return
   try {
     if (JSON.parse(stdout).loggedIn === true) return
   } catch { /* handled below */ }
@@ -74,7 +43,7 @@ export function claudeArgs(request: Pick<AgentRequest, 'cwd' | 'model' | 'permis
   ]
   if (request.onlyTools) args.push('--tools', request.onlyTools.join(','))
   if (request.allowedTools.length) args.push('--allowedTools', ...request.allowedTools)
-  if (request.model) args.push('--model', request.model)
+  if (request.model) args.push('--model', splitModel(request.model)?.name ?? request.model)
   if (request.resume) args.push('--resume', request.resume)
   const { instructions } = request
   const projectFile = join(request.cwd, 'CLAUDE.md')
@@ -85,7 +54,7 @@ export function claudeArgs(request: Pick<AgentRequest, 'cwd' | 'model' | 'permis
 
 const LIMIT = /\b(usage|rate|session|weekly) limit\b|limit reached/i
 
-export async function runAgent(request: AgentRequest): Promise<AgentResult> {
+export async function runClaude(request: AgentRequest): Promise<AgentResult> {
   const started = Date.now()
   let pending = ''
   let result: { isError: boolean; text: string } | undefined
@@ -127,22 +96,30 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
   }
 
   const [file, before] = program()
+  const service = splitModel(request.model)?.service
   const run = await exec(file, [...before, ...claudeArgs(request)], {
-    cwd: request.cwd, env: agentEnv(), input: request.prompt, timeoutMs: request.timeoutMs, signal: request.signal,
+    cwd: request.cwd, env: agentEnv(service && connectionOf(service)?.key), input: request.prompt, timeoutMs: request.timeoutMs, signal: request.signal,
     onStdout: (chunk) => {
-      appendFileSync(request.rawLog, chunk)
       const lines = (pending + chunk).split('\n')
       pending = lines.pop()!
-      lines.forEach(handle)
+      for (const line of lines.map(mask)) {
+        appendFileSync(request.rawLog, line + '\n')
+        handle(line)
+      }
     },
   })
-  if (pending) handle(pending)
+  if (pending) {
+    appendFileSync(request.rawLog, mask(pending))
+    handle(mask(pending))
+  }
 
   const base = { usage, durationMs: Date.now() - started, sessionId, sessionCostUsd }
   if (run.aborted) return { ...base, outcome: 'aborted' }
   if (run.timedOut) return { ...base, outcome: 'timeout' }
   if (result && !result.isError) return { ...base, outcome: 'done', message: result.text }
-  const message = (result?.text || run.output).trim().slice(-500)
+  const message = mask(result?.text || run.output).trim().slice(-500)
+  if (service && /credit balance|billing/i.test(message)) return { ...base, outcome: 'unavailable', message: 'Anthropic says the account has no credit left' }
+  if (service && /invalid.{0,10}api.?key|authentication|\b401\b/i.test(message)) return { ...base, outcome: 'unavailable', message: 'Anthropic refused the key' }
   if (limited || LIMIT.test(message)) return { ...base, outcome: 'limit', resetsAt, message }
   return { ...base, outcome: 'error', message: message || `claude ended with code ${run.code}` }
 }

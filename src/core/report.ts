@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import type { Usage } from './claude.ts'
+import type { Usage } from './engines/engine-types.ts'
 import type { RunState } from './log.ts'
 import type { Harness } from './tasks.ts'
 

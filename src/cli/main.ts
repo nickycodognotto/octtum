@@ -4,7 +4,7 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { claudeProblem } from '../core/claude.ts'
+import { modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
 import { isDirty, repoRoot } from '../core/git.ts'
@@ -145,7 +145,7 @@ async function main(argv: string[]): Promise<number> {
   if (command === 'check' || command === 'run') {
     const tasks = loadTasks(resolve(target))
     const config = loadConfig(repo)
-    const problem = await claudeProblem(repo)
+    const problem = await modelsProblem(modelsOf(config), repo)
     if (problem) throw new Error(problem)
     if (await isDirty(repo)) console.warn('Warning: you have uncommitted changes. Agents only see committed files.\n')
     if (command === 'check') {
@@ -159,7 +159,7 @@ async function main(argv: string[]): Promise<number> {
     const experiment = loadExperiment(resolve(target))
     const loaded = loadConfig(repo)
     const config = { ...loaded, concurrency: experiment.concurrency ?? loaded.concurrency }
-    const problem = await claudeProblem(repo)
+    const problem = await modelsProblem(modelsOf(config, { harnesses: experiment.harnesses }), repo)
     if (problem) throw new Error(problem)
     if (await isDirty(repo)) console.warn('Warning: you have uncommitted changes. Agents only see committed files.\n')
     const cells = matrix(experiment)
@@ -201,7 +201,8 @@ async function main(argv: string[]): Promise<number> {
     return 0
   }
   if (command !== 'clean') {
-    const problem = await claudeProblem(repo)
+    const saved = RunLog.open(repo, target).state
+    const problem = await modelsProblem(modelsOf(saved.config, saved.comparison), repo)
     if (problem) throw new Error(problem)
   }
   const engine = Engine.open(repo, target, plainProgress())

@@ -155,3 +155,19 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Date: 2026-12-26 · Status: Accepted (with spec 005)
 - Decision: Octtum asks. "Keep working" hides the window on macOS and minimizes it elsewhere, where there is no Dock to
   bring it back. "Pause and quit" stops the agents and leaves the run ready to continue. A shutdown of the system does not ask.
+
+## ADR-031 — Two engines behind one function
+- Date: 2026-12-26 · Status: Accepted (with spec 006, after the proof in `docs/OPENCODE.md`)
+- Decision: a model written as `service/model` names its service. Anthropic models run in Claude Code, all others in OpenCode, which is
+  pinned to one version and comes with Octtum. A name without a service is a model of Claude Code with the person's login.
+- Consequence: the package grows by about 180 MB before compression. `settings` (hooks) only works with Claude Code.
+
+## ADR-032 — Trouble with an account pauses the run
+- Date: 2026-12-26 · Status: Accepted (with spec 006)
+- Decision: a refused key, no credit, an unknown model or no connection pauses the run, says why and uses no attempt.
+- Reason: none of them is a fault of the agent, and every other task of that service would fail in the same way.
+
+## ADR-033 — Keys are masked where files are written
+- Date: 2026-12-26 · Status: Accepted (with spec 006)
+- Decision: the event log and the raw output replace every known key by `[key]`. A session whose memory holds a key is deleted.
+- Reason: agents run commands, so one of them can print the key of its own engine.

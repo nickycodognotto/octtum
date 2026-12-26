@@ -1,5 +1,5 @@
 // Pure: the interface runs this in the browser too, so nothing here may import from Node.
-import type { AgentEvent, Usage } from './claude.ts'
+import type { AgentEvent, Usage } from './engines/engine-types.ts'
 import type { Config, Harness, Task } from './tasks.ts'
 
 export type TaskStatus = 'queued' | 'preparing' | 'running' | 'verifying' | 'verified' | 'needs_human' | 'blocked' | 'cancelled'
@@ -19,7 +19,7 @@ export type EventBody =
   | { type: 'attempts_reset'; data: { message?: string; allow?: string[] } }
   | { type: 'attempt_started'; data: Record<string, never> }
   | { type: 'agent'; data: AgentEvent & { role?: Role } }
-  | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string; sessionId?: string; sessionCostUsd?: number } }
+  | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string; sessionId?: string; sessionCostUsd?: number; forget?: boolean } }
   | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[]; violations?: string[] } }
   | { type: 'warnings'; data: { warnings: string[] } }
 export type LoggedEvent = EventBody & { ts: string; run: string; task?: string; attempt?: number }
@@ -136,6 +136,7 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
       if (event.data.kind === 'denied' && event.data.command && !task.deniedCommands.includes(event.data.command)) task.deniedCommands.push(event.data.command)
       break
     case 'agent_finished':
+      if (event.data.forget && event.data.role !== 'reviewer') task.sessionId = undefined
       task.workMs += event.data.durationMs
       if (event.data.sessionId && event.data.sessionCostUsd !== undefined) task.costs[event.data.sessionId] = event.data.sessionCostUsd
       for (const key of Object.keys(task.usage) as (keyof Usage)[]) task.usage[key] += event.data.usage[key]

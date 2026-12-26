@@ -1,4 +1,4 @@
-import type { AgentEvent, Usage } from '../core/claude.ts'
+import type { AgentEvent, Usage } from '../core/engines/engine-types.ts'
 import type { CriterionResult, LoggedEvent, Role, RunState, TaskState } from '../core/state.ts'
 import type { Control } from '../server/session.ts'
 import { locale, say, t, type Key } from './i18n.ts'

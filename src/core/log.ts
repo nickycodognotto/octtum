@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { mask } from './services.ts'
 import { reduce, type EventBody, type LoggedEvent, type RunState } from './state.ts'
 
 export * from './state.ts'
@@ -33,7 +34,7 @@ export class RunLog {
   append(body: EventBody, task?: string) {
     mkdirSync(this.dir, { recursive: true })
     const attempt = task && this.state?.tasks[task] ? this.state.tasks[task].attempts + 1 : undefined
-    const event = { ts: new Date().toISOString(), run: this.run, ...(task ? { task, attempt } : {}), ...body } as LoggedEvent
+    const event = { ts: new Date().toISOString(), run: this.run, ...(task ? { task, attempt } : {}), ...JSON.parse(mask(JSON.stringify(body))) } as LoggedEvent
     appendFileSync(join(this.dir, 'events.jsonl'), JSON.stringify(event) + '\n')
     this.state = reduce(this.state, event)
     const file = join(this.dir, 'state.json')

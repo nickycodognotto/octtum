@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
+import { splitModel } from './services.ts'
 
 export type Criterion = { name: string; command: string }
 export type Task = {
@@ -172,6 +173,7 @@ function parseHarness(raw: Raw, folder: string, where: string, problems: string[
     else if (!existsSync(resolve(folder, file))) problems.push(`${where}: "${key}" file not found: ${file}`)
     else return readFileSync(resolve(folder, file), 'utf8')
   }
+  if (settingsFile !== undefined && isText(model) && (splitModel(model)?.service ?? 'anthropic') !== 'anthropic') problems.push(`${where}: "settings" only works with Claude Code`)
   let settings: Raw | undefined
   if (settingsFile !== undefined) {
     const text = read('settings', settingsFile)

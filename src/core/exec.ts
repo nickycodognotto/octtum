@@ -11,6 +11,7 @@ type Options = {
   input?: string
   shell?: boolean
   onStdout?: (chunk: string) => void
+  onStderr?: (chunk: string) => void
 }
 
 const KEEP = 20_000
@@ -71,7 +72,7 @@ export function exec(command: string, args: string[], options: Options): Promise
       options.signal?.removeEventListener('abort', stop)
     }
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => { keep(chunk); options.onStdout?.(chunk) })
-    child.stderr.setEncoding('utf8').on('data', keep)
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { keep(chunk); options.onStderr?.(chunk) })
     child.stdin.on('error', () => { /* the command did not read its input */ })
     child.stdin.end(options.input ?? '')
     child.on('error', (error) => { finish(); reject(error) })
