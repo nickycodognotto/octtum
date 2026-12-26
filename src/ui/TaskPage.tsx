@@ -34,7 +34,7 @@ export function TaskPage({ view, id, phase, recording }: { view: RunView; id: st
           <p className="big">{why.text}</p>
           {why.detail && <p className="dim">{t('detail')} {say(why.detail)}</p>}
           {task.status !== 'blocked' && (state.comparison ? <p>{t('comparisonNoHelp')}</p> : canAct ? <Help key={task.attempts} run={state.id} task={task} />
-            : !recording && <Copy text={`cadenza retry ${state.id} ${id} -m "..."`} />)}
+            : !recording && <Copy text={`octtum retry ${state.id} ${id} -m "..."`} />)}
         </section>
       )}
       {task.warnings.length > 0 && <section className="notice warn"><strong>{t('notes')}</strong><ul>{task.warnings.map((w) => <li key={w}>{warningText(w)}</li>)}</ul></section>}

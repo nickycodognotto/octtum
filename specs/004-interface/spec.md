@@ -1,14 +1,14 @@
 # 004 - Interface
 
-Status: Approved (2026-12-26), implemented; criteria 1 to 3 need people · Depends on: 001, 002, and a small sample project bundled here · Visual reference: private mock "Cadenza Bench"
+Status: Approved (2026-12-26), implemented; criteria 1 to 3 need people · Depends on: 001, 002, and a small sample project bundled here · Visual reference: private mock "Octtum Bench"
 (https://claude.ai/artifact/YZcwb639sWFJ1U5cnFtD6b)
 
 ## Goal
-Someone who has never seen Cadenza understands what is happening, what needs them and what to do next.
+Someone who has never seen Octtum understands what is happening, what needs them and what to do next.
 Usability is a requirement, not polish.
 
 ## Shape
-`cadenza ui` starts a local server bound to 127.0.0.1 and opens the browser. It reads the event log from 001
+`octtum ui` starts a local server bound to 127.0.0.1 and opens the browser. It reads the event log from 001
 and pushes updates over WebSocket. The CLI keeps working without it. Electron packaging comes later.
 Runs started from the interface are controlled there. A run started in a terminal is shown read-only, with
 the command to use instead of each action.
@@ -26,10 +26,10 @@ the command to use instead of each action.
 
 ## Replay
 A recorded run can be watched in the same Monitor and Task detail screens, read-only, with play, pause, speed
-and a timeline to jump along. Someone evaluating Cadenza opens a link and sees it work, with nothing to
+and a timeline to jump along. Someone evaluating Octtum opens a link and sees it work, with nothing to
 install and no quota used.
 
-- `cadenza export <run> --out <folder>` writes a static site: the interface plus a cleaned copy of the events.
+- `octtum export <run> --out <folder>` writes a static site: the interface plus a cleaned copy of the events.
 - The export uses an allowlist of fields. What agents and reviewers wrote and code changes are never included; local paths, user names and
   environment values are removed. It lists what it will contain and asks for confirmation.
 - A permanent label says that this is a recording, with its date and the real duration. Skipped waiting time

@@ -54,10 +54,10 @@ const SAMPLE = join(import.meta.dirname, '..', '..', 'samples', 'text-tools')
 export const RUN_ID = /^\d{14}(-\d+)?$/
 
 export class Session {
-  /** The folder Cadenza was started in, or the one opened later. */
+  /** The folder Octtum was started in, or the one opened later. */
   folder: string
   repo?: string
-  sampleFolder = process.env.CADENZA_SAMPLE_DIR ?? join(homedir(), 'cadenza-sample')
+  sampleFolder = process.env.OCTTUM_SAMPLE_DIR ?? join(homedir(), 'octtum-sample')
   private engines = new Map<string, Engine>()
   private claude?: { at: number; problem?: string }
 
@@ -128,7 +128,7 @@ export class Session {
   }
 
   runs(): RunSummary[] {
-    const dir = join(this.root, '.cadenza', 'runs')
+    const dir = join(this.root, '.octtum', 'runs')
     if (!existsSync(dir)) return []
     return readdirSync(dir).filter((id) => RUN_ID.test(id)).sort().reverse().slice(0, 30).flatMap((id) => {
       try {
@@ -265,7 +265,7 @@ export class Session {
   }
 
   state(run: string): RunState {
-    const file = join(this.root, '.cadenza', 'runs', run, 'state.json')
+    const file = join(this.root, '.octtum', 'runs', run, 'state.json')
     if (!RUN_ID.test(run) || !existsSync(file)) throw new UserError('This run does not exist in this project.')
     return JSON.parse(readFileSync(file, 'utf8'))
   }
@@ -292,7 +292,7 @@ export class Session {
       cpSync(SAMPLE, target, { recursive: true })
       await git(target, 'init', '-q', '-b', 'main')
       await git(target, 'add', '-A')
-      await git(target, '-c', 'user.name=Cadenza', '-c', 'user.email=cadenza@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Sample project')
+      await git(target, '-c', 'user.name=Octtum', '-c', 'user.email=octtum@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Sample project')
     } else if (!existsSync(join(target, 'tasks')) || !(await repoRoot(target))) throw new UserError(`${target} already exists and is not the sample project. Move it and try again.`)
     await this.open(target)
   }

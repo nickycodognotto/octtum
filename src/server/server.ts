@@ -28,7 +28,7 @@ export async function startServer(options: { folder: string; port?: number }) {
   const { port } = server.address() as AddressInfo
   const origins = [`http://127.0.0.1:${port}`, `http://localhost:${port}`]
   // Cookies ignore the port, so the name keeps two running servers apart.
-  const cookie = `cadenza_${port}`
+  const cookie = `octtum_${port}`
 
   const same = (value: string | null | undefined) => {
     const [a, b] = [Buffer.from(value ?? ''), Buffer.from(token)]
@@ -40,7 +40,7 @@ export async function startServer(options: { folder: string; port?: number }) {
   function refusal(req: IncomingMessage): string | undefined {
     if (!origins.includes(`http://${req.headers.host}`)) return 'Unexpected Host header.'
     if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return 'Requests from other pages are refused.'
-    if (!same(cookieOf(req))) return 'This address needs the link that "cadenza ui" printed in the terminal. If Cadenza was restarted, use the new link.'
+    if (!same(cookieOf(req))) return 'This address needs the link that "octtum ui" printed in the terminal. If Octtum was restarted, use the new link.'
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -55,7 +55,7 @@ export async function startServer(options: { folder: string; port?: number }) {
       if (req.method === 'GET' && url.pathname === '/') return void send(200, 'text/html', page())
       if (req.method === 'GET' && url.pathname === '/app.js') return void send(200, 'text/javascript', (await bundle()).js)
       if (req.method === 'GET' && url.pathname === '/app.css') return void send(200, 'text/css', (await bundle()).css)
-      if (req.method === 'POST' && (req.headers.origin === undefined || !req.headers['content-type']?.startsWith('application/json'))) return void json(403, { error: 'Requests must come from the Cadenza page.' })
+      if (req.method === 'POST' && (req.headers.origin === undefined || !req.headers['content-type']?.startsWith('application/json'))) return void json(403, { error: 'Requests must come from the Octtum page.' })
       const body = req.method === 'POST' ? await readJson(req) : {}
       json(200, await route(`${req.method} ${url.pathname}`, body))
     } catch (error) {
@@ -99,7 +99,7 @@ export async function startServer(options: { folder: string; port?: number }) {
     const push = (message: Push) => ws.send(JSON.stringify(message))
     const poll = () => {
       if (!run || !repo || ws.readyState !== ws.OPEN || repo !== session.repo) return
-      const file = join(repo, '.cadenza', 'runs', run, 'events.jsonl')
+      const file = join(repo, '.octtum', 'runs', run, 'events.jsonl')
       if (!existsSync(file)) {
         push({ type: 'missing', run })
         run = undefined

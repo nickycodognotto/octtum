@@ -12,6 +12,6 @@ Node 24+, TypeScript run directly by Node (no build step), `node:test`. One runt
 | `src/core/engine.ts` | scheduling, attempts, verification, actions |
 | `src/cli/main.ts` | commands and table |
 
-Protected files changed by an agent are restored by Cadenza after the failed attempt, so a later `verify`
+Protected files changed by an agent are restored by Octtum after the failed attempt, so a later `verify`
 cannot pass with altered tests. Changes made by verification commands are discarded: the work was
 committed before they ran.

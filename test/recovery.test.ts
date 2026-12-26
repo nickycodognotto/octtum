@@ -30,7 +30,7 @@ test('killing the process and resuming does not repeat verified tasks', async (t
   const child = spawn(process.execPath, [CLI, 'run', 'tasks'], { cwd: p.repo, stdio: 'ignore' })
   await until(() => p.calls('b').length === 1)
   const exited = new Promise((r) => child.on('exit', r))
-  const [run] = readdirSync(join(p.repo, '.cadenza', 'runs'))
+  const [run] = readdirSync(join(p.repo, '.octtum', 'runs'))
   assert.throws(() => Engine.open(p.repo, run!), /already being worked on/)
   child.kill('SIGKILL')
   await exited

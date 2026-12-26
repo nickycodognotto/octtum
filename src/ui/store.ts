@@ -4,7 +4,7 @@ import type { Recording } from '../server/recording.ts'
 import type { Push } from '../server/server.ts'
 import type { Control } from '../server/session.ts'
 
-declare global { interface Window { CADENZA_RECORDING?: Recording } }
+declare global { interface Window { OCTTUM_RECORDING?: Recording } }
 
 /** One run as the screens see it. Live runs and recordings differ only in where events come from. */
 export abstract class RunView {

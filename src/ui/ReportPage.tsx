@@ -27,7 +27,7 @@ export function ReportPage({ state, recorded, recording }: { state: RunState; re
           {s.failures?.map((f) => <details key={f.title}><summary>{f.title}</summary><p>{say(f.reason)}</p>{f.excerpt && <pre tabIndex={0}>{f.excerpt}</pre>}</details>)}
         </section>
       ))}
-      {!recording && <p>{t('reportFile')} <Copy text={`cadenza report ${state.id} --out report`} /></p>}
+      {!recording && <p>{t('reportFile')} <Copy text={`octtum report ${state.id} --out report`} /></p>}
     </main>
   )
 }

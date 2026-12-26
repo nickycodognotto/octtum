@@ -13,11 +13,11 @@ import { project, until } from './helpers.ts'
 type Specs = Parameters<typeof project>[1]
 async function serve(t: TestContext, specs: Specs, options = {}) {
   const p = project(t, specs, options)
-  process.env.CADENZA_SAMPLE_DIR = join(p.repo, '..', 'sample')
+  process.env.OCTTUM_SAMPLE_DIR = join(p.repo, '..', 'sample')
   const server = await startServer({ folder: p.repo })
   t.after(() => server.close())
   const origin = `http://127.0.0.1:${server.port}`
-  const cookie = `cadenza_${server.port}=${server.token}`
+  const cookie = `octtum_${server.port}=${server.token}`
   const ask = (path: string, body?: unknown, headers: Record<string, string> = {}) => new Promise<{ status: number; headers: any; text: string; json: any }>((done, fail) => {
     const req = request(`${origin}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { cookie, ...(body === undefined ? {} : { origin, 'content-type': 'application/json' }), ...headers } }, (res) => {
       let text = ''
@@ -49,7 +49,7 @@ test('only the page opened with the link can talk to the server', async (t) => {
     ['/api/status', undefined, { cookie: '' }],
     ['/app.js', undefined, { cookie: '' }],
     ['/?token=wrong', undefined, { cookie: '' }],
-    ['/api/status', undefined, { cookie: `cadenza_${s.server.port}=${'0'.repeat(64)}` }],
+    ['/api/status', undefined, { cookie: `octtum_${s.server.port}=${'0'.repeat(64)}` }],
     ['/api/status', undefined, { host: 'evil.example' }],
     [`/?token=${s.server.token}`, undefined, { host: 'evil.example', cookie: '' }],
     ['/api/status', undefined, { origin: 'http://127.0.0.1:1' }],
@@ -58,7 +58,7 @@ test('only the page opened with the link can talk to the server', async (t) => {
     ['/api/runs', start, { 'content-type': 'text/plain' }],
   ]
   for (const [path, body, headers] of refused) assert.equal((await s.ask(path, body, headers)).status, 403, `${path} ${JSON.stringify(headers)}`)
-  assert.equal(existsSync(join(s.repo, '.cadenza', 'runs')), false, 'nothing was started')
+  assert.equal(existsSync(join(s.repo, '.octtum', 'runs')), false, 'nothing was started')
   const first = await s.ask(`/?token=${s.server.token}`, undefined, { cookie: '' })
   assert.equal(first.status, 303)
   assert.match(first.headers['set-cookie'][0], /HttpOnly; SameSite=Strict/)
@@ -172,7 +172,7 @@ test('a recording has no secrets, paths, names or agent text, and ends in the sa
   const seen = s.watch(run)
   await until(() => seen.state?.status === 'finished', 15000)
   const original = readEvents(s.repo, run)
-  const raw = readFileSync(join(s.repo, '.cadenza', 'runs', run, 'events.jsonl'), 'utf8')
+  const raw = readFileSync(join(s.repo, '.octtum', 'runs', run, 'events.jsonl'), 'utf8')
   for (const word of [secret, user, 'reviewer-words', 'value-of-env', 'hunter2222', 'second-line']) assert.ok(raw.includes(word), `the log should have ${word} for this test to mean something`)
   const clean = cleanEvents(original, s.repo)
   const text = JSON.stringify(clean)

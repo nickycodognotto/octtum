@@ -6,14 +6,14 @@ Status: Approved (2026-12-26), not started · Depends on: 005 for the app, 006 f
 The user goes from an idea to a run without writing a task file by hand. Whoever already has specs skips this.
 
 ## Start of a project
-After choosing a folder, Cadenza asks one question: **"Do you already have the specs?"**
-1. **Yes, ready for Cadenza**: choose the folder with the task files, as today.
+After choosing a folder, Octtum asks one question: **"Do you already have the specs?"**
+1. **Yes, ready for Octtum**: choose the folder with the task files, as today.
 2. **Yes, in another format**: choose the documents (Markdown or text). The Architect turns them into tasks and asks only
    about what is missing.
 3. **No, let's write them**: describe the idea in the chat.
 
-When the folder already has valid task files, Cadenza says so and offers them first. An empty folder is accepted:
-Cadenza offers to create the git repository.
+When the folder already has valid task files, Octtum says so and offers them first. An empty folder is accepted:
+Octtum offers to create the git repository.
 
 ## One chat
 There is a single chat per project, with the Architect. The conversation is on one side and the resulting plan on the other: the tasks,
@@ -30,7 +30,7 @@ during the run. Next to each test file, a plain sentence says what it checks, so
 judge it.
 
 - The Architect never writes the product's code. It can read the project and write only in a draft folder.
-- Drafts are checked with `cadenza check`, and each acceptance command must fail before the work, as in 001.
+- Drafts are checked with `octtum check`, and each acceptance command must fail before the work, as in 001.
 - Two tasks that change the same files are put in order or joined.
 
 ## Approval

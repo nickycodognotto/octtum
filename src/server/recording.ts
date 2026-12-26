@@ -8,7 +8,7 @@ import { bundle, page } from './bundle.ts'
 export type Recording = { run: string; events: LoggedEvent[]; report?: { en: Section[]; pt: Section[] } }
 
 export function readEvents(repo: string, run: string): LoggedEvent[] {
-  const text = readFileSync(join(repo, '.cadenza', 'runs', run, 'events.jsonl'), 'utf8')
+  const text = readFileSync(join(repo, '.octtum', 'runs', run, 'events.jsonl'), 'utf8')
   return text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean).map((line) => JSON.parse(line))
 }
 
@@ -90,6 +90,6 @@ export async function exportRecording(repo: string, run: string, folder: string)
   writeFileSync(join(folder, 'app.js'), js)
   writeFileSync(join(folder, 'app.css'), css)
   // A script instead of JSON, because browsers refuse to fetch files next to a page opened from disk.
-  writeFileSync(join(folder, 'recording.js'), `window.CADENZA_RECORDING = ${JSON.stringify(recording).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ')}\n`)
+  writeFileSync(join(folder, 'recording.js'), `window.OCTTUM_RECORDING = ${JSON.stringify(recording).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ')}\n`)
   return recording
 }

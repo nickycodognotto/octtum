@@ -14,11 +14,11 @@ const TEXT = {
   copied: ['Copied', 'Copiado'],
   tryAgain: ['Try again', 'Tentar de novo'],
   failedLoad: ['This could not be loaded', 'Não foi possível carregar'],
-  lost: ['Connection to Cadenza lost. Trying again… Check that "cadenza ui" is still running in the terminal.', 'A conexão com o Cadenza caiu. Tentando de novo… Confira se o "cadenza ui" continua rodando no terminal.'],
+  lost: ['Connection to Octtum lost. Trying again… Check that "octtum ui" is still running in the terminal.', 'A conexão com o Octtum caiu. Tentando de novo… Confira se o "octtum ui" continua rodando no terminal.'],
   notFound: ['This page does not exist.', 'Esta página não existe.'],
 
   startTitle: ['What do you want to do?', 'O que você quer fazer?'],
-  startIntro: ['Cadenza hands written tasks to Claude Code agents, several at a time, and checks each result with the commands you defined.', 'O Cadenza entrega tarefas escritas para agentes do Claude Code, várias ao mesmo tempo, e confere cada resultado com os comandos que você definiu.'],
+  startIntro: ['Octtum hands written tasks to Claude Code agents, several at a time, and checks each result with the commands you defined.', 'O Octtum entrega tarefas escritas para agentes do Claude Code, várias ao mesmo tempo, e confere cada resultado com os comandos que você definiu.'],
   runTasks: ['Run tasks', 'Rodar tarefas'],
   runTasksText: ['Each task file goes to one agent. You follow the work and review what passed.', 'Cada arquivo de tarefa vai para um agente. Você acompanha e revisa o que passou.'],
   compare: ['Compare setups', 'Comparar configurações'],
@@ -35,7 +35,7 @@ const TEXT = {
   claudeOutFix: ['Run this in a terminal, then reload this page:', 'Rode isto em um terminal e recarregue esta página:'],
   gitOk: ['The project is a git repository', 'O projeto é um repositório git'],
   gitMissing: ['This folder is not a git repository', 'Esta pasta não é um repositório git'],
-  gitMissingFix: ['Cadenza keeps the work of each agent in its own branch, so it needs git. Open another project below, try the sample, or run:', 'O Cadenza guarda o trabalho de cada agente em um branch próprio, por isso precisa do git. Abra outro projeto abaixo, teste o exemplo ou rode:'],
+  gitMissingFix: ['Octtum keeps the work of each agent in its own branch, so it needs git. Open another project below, try the sample, or run:', 'O Octtum guarda o trabalho de cada agente em um branch próprio, por isso precisa do git. Abra outro projeto abaixo, teste o exemplo ou rode:'],
   commitMissing: ['The project has no commits yet', 'O projeto ainda não tem commits'],
   commitMissingFix: ['Agents start from the last commit. Make a first one:', 'Os agentes partem do último commit. Faça o primeiro:'],
   dirty: ['You have changes that are not committed', 'Você tem mudanças sem commit'],
@@ -86,7 +86,7 @@ const TEXT = {
   execDetail: ['{tasks} tasks × {configs} setups × {reps} repetitions', '{tasks} tarefas × {configs} configurações × {reps} repetições'],
   sessionsMax: ['At most {n} agent sessions, counting retries and reviews. All of them use your plan\'s quota.', 'No máximo {n} sessões de agente, contando novas tentativas e revisões. Todas usam a cota do seu plano.'],
   parallel: ['Up to {n} at the same time.', 'Até {n} ao mesmo tempo.'],
-  trust: ['Cadenza will run these commands on your computer to check each task. Start only tasks you trust.', 'O Cadenza vai rodar estes comandos no seu computador para conferir cada tarefa. Só comece tarefas em que você confia.'],
+  trust: ['Octtum will run these commands on your computer to check each task. Start only tasks you trust.', 'O Octtum vai rodar estes comandos no seu computador para conferir cada tarefa. Só comece tarefas em que você confia.'],
   setupCommand: ['Before each task:', 'Antes de cada tarefa:'],
   begin: ['Start {n} executions', 'Começar {n} execuções'],
   begin1: ['Start 1 execution', 'Começar 1 execução'],
@@ -119,7 +119,7 @@ const TEXT = {
   keepRunning: ['Keep running', 'Continuar rodando'],
   pausedByYou: ['No new work starts. Agents that are already working finish their current step.', 'Nada novo começa. Os agentes que já estão trabalhando terminam o passo atual.'],
   pausedLimit: ['Your plan\'s usage limit was reached.', 'O limite de uso do seu plano foi atingido.'],
-  pausedUntil: ['It continues by itself at {time}, if this stays open.', 'Continua sozinha às {time}, se o Cadenza ficar aberto.'],
+  pausedUntil: ['It continues by itself at {time}, if this stays open.', 'Continua sozinha às {time}, se o Octtum ficar aberto.'],
   interruptedText: ['Nothing is running now. Resume to continue from where it stopped.', 'Nada está rodando agora. Retome para continuar de onde parou.'],
   terminalOnly: ['This run was started in a terminal, so it is controlled there. Here you can only watch. In that terminal, Ctrl+C stops it; then this resumes it:', 'Esta rodada foi iniciada em um terminal e é controlada por lá. Aqui você só acompanha. Naquele terminal, Ctrl+C para; depois, isto retoma:'],
   nothingNeeds: ['Nothing needs you right now.', 'Nada precisa de você agora.'],
@@ -222,14 +222,14 @@ const TEXT = {
 export type Key = keyof typeof TEXT
 
 const listeners = new Set<() => void>()
-const stored = () => { try { return localStorage.getItem('cadenza-lang') } catch { return null } }
+const stored = () => { try { return localStorage.getItem('octtum-lang') } catch { return null } }
 let lang: Lang = (stored() as Lang | null) ?? (navigator.language.toLowerCase().startsWith('pt') ? 'pt' : 'en')
 const apply = () => { if (typeof document !== 'undefined') document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en' }
 apply()
 
 export function setLang(value: Lang) {
   lang = value
-  try { localStorage.setItem('cadenza-lang', value) } catch { /* the choice lasts until the page closes */ }
+  try { localStorage.setItem('octtum-lang', value) } catch { /* the choice lasts until the page closes */ }
   apply()
   for (const l of listeners) l()
 }
@@ -272,7 +272,7 @@ const MESSAGES: [RegExp, string][] = [
   [/^(.*) already exists and is not the sample project.*/, '$1 já existe e não é o projeto de exemplo. Mova essa pasta e tente de novo.'],
   [/^Claude Code is not logged in.*/, 'O Claude Code não está conectado. Rode "claude auth login" e tente de novo.'],
   [/^This folder is not a git repository\.$/, 'Esta pasta não é um repositório git.'],
-  [/^Failed to fetch$|^NetworkError.*/, 'O Cadenza não respondeu. Confira se o "cadenza ui" continua rodando no terminal.'],
+  [/^Failed to fetch$|^NetworkError.*/, 'O Octtum não respondeu. Confira se o "octtum ui" continua rodando no terminal.'],
   [/^usage limit$/, 'limite de uso do plano'],
   [/^run resumed$/, 'a rodada foi retomada'],
 ]

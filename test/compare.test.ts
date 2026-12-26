@@ -42,7 +42,7 @@ test('2 tasks x 2 configs x 3 repetitions run 12 times, apart, and only one conf
   assert.equal(reviews.length, 6)
   assert.ok(reviews.every((f) => f.includes('--reviewed--')))
   assert.ok(Object.values(state.tasks).every((x) => x.status === 'verified'))
-  assert.equal(p.git('branch', '--list', 'cadenza/*').split('\n').length, 12)
+  assert.equal(p.git('branch', '--list', 'octtum/*').split('\n').length, 12)
   assert.deepEqual(readdirSync(join(p.repo, '.worktrees', engine.log.run)), [])
   const { args } = p.calls('a--reviewed--1.review')[0]!
   assert.equal(args[args.indexOf('--tools') + 1], 'Read,Glob,Grep')
@@ -137,7 +137,7 @@ test('bad experiments are refused, and nothing starts without a yes', (t) => {
   const q = setup(t, { a: {} })
   const ask = spawnSync(process.execPath, [CLI, 'compare', 'exp.yaml'], { cwd: q.repo, encoding: 'utf8', input: '' })
   assert.match(ask.stdout, /6 executions[\s\S]*At most 24 agent sessions[\s\S]*Nothing was started/)
-  assert.equal(existsSync(join(q.repo, '.cadenza', 'runs')), false)
+  assert.equal(existsSync(join(q.repo, '.octtum', 'runs')), false)
 })
 
 test('the report adds up, says what failed and hides the machine', async (t) => {
@@ -145,7 +145,7 @@ test('the report adds up, says what failed and hides the machine', async (t) => 
   const p = setup(t, { a: { checks: [leak] } }, YAML, { 'a--solo': [{}] })
   const run = spawnSync(process.execPath, [CLI, 'compare', 'exp.yaml', '--yes'], { cwd: p.repo, encoding: 'utf8', input: '' })
   assert.equal(run.status, 0, run.stderr)
-  const [id] = readdirSync(join(p.repo, '.cadenza', 'runs'))
+  const [id] = readdirSync(join(p.repo, '.octtum', 'runs'))
   assert.equal(spawnSync(process.execPath, [CLI, 'report', id!, '--out', 'pub'], { cwd: p.repo }).status, 0)
   const read = (f: string) => readFileSync(join(p.repo, 'pub', f), 'utf8')
   const results = JSON.parse(read('results.json')) as Results

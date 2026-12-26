@@ -216,7 +216,7 @@ p,li{max-width:72ch}p{margin:0 0 8px}.meta,thead th{color:#959aa3}
 tbody th{color:#959aa3;width:24%}td{font-variant-numeric:tabular-nums}.bar{display:block;height:6px;margin-top:6px;background:#55b6d9}
 pre{overflow-x:auto;padding:12px;border:1px solid #24262b;border-radius:4px;font:12px/1.5 ui-monospace,monospace;color:#c5c8ce}
 </style></head><body>
-<h1>${e(r.question ?? r.name)}</h1><p class="meta">${e(r.question ? `${r.name} · ` : '')}${e(r.date)} · ${r.executions.length} executions · made with Cadenza</p>
+<h1>${e(r.question ?? r.name)}</h1><p class="meta">${e(r.question ? `${r.name} · ` : '')}${e(r.date)} · ${r.executions.length} executions · made with Octtum</p>
 ${body}
 </body></html>
 `

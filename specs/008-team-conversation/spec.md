@@ -9,10 +9,10 @@ Dev and reviewer talk until they agree, the user can follow and join in, and a d
 - Today the reviewer writes once and never sees the answer. Now there are up to **two rounds**: the reviewer points out problems, the dev
   fixes or explains why not, and the reviewer checks the answer. It stops earlier when nothing is left.
 - What remains after two rounds is shown to the user as an open point. The acceptance commands still decide whether the task passes.
-- The reviewer still cannot edit files. Each agent keeps its own session; Cadenza carries the messages.
+- The reviewer still cannot edit files. Each agent keeps its own session; Octtum carries the messages.
 
 ## Chat on the task
-- The task page shows the conversation as one chat: dev, reviewer, Cadenza (test results) and user, each clearly named.
+- The task page shows the conversation as one chat: dev, reviewer, Octtum (test results) and user, each clearly named.
 - The user can write at any time. The message is delivered at the next turn of the agent it is for, and the screen says so.
 
 ## Notes between devs

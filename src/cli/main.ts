@@ -12,18 +12,18 @@ import { RunLog, type RunState, type TaskState } from '../core/log.ts'
 import { writeReport } from '../core/report.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError } from '../core/tasks.ts'
 
-const HELP = `cadenza - run task specs with parallel Claude Code agents and verify the results
+const HELP = `octtum - run task specs with parallel Claude Code agents and verify the results
 
-  cadenza check <folder>                   validate task files without starting anything
-  cadenza run <folder>                     run every task in the folder
-  cadenza compare <experiment.yaml> [--yes]  run the same tasks under several configurations
-  cadenza report <run> [--out <folder>]    write the report of a comparison
-  cadenza resume <run>                     continue an interrupted run
-  cadenza retry <run> <task> [-m "..."]    give the agent new attempts, with an optional message
-  cadenza verify <run> <task>              check your manual fix and continue the run
-  cadenza ui [--port <n>] [--no-open]      open the interface in the browser
-  cadenza export <run> --out <folder> [--yes]  write a recording that anyone can watch
-  cadenza clean <run>                      remove the worktrees of a run and keep its branches
+  octtum check <folder>                   validate task files without starting anything
+  octtum run <folder>                     run every task in the folder
+  octtum compare <experiment.yaml> [--yes]  run the same tasks under several configurations
+  octtum report <run> [--out <folder>]    write the report of a comparison
+  octtum resume <run>                     continue an interrupted run
+  octtum retry <run> <task> [-m "..."]    give the agent new attempts, with an optional message
+  octtum verify <run> <task>              check your manual fix and continue the run
+  octtum ui [--port <n>] [--no-open]      open the interface in the browser
+  octtum export <run> --out <folder> [--yes]  write a recording that anyone can watch
+  octtum clean <run>                      remove the worktrees of a run and keep its branches
 
 Agents and criteria run with your user's permissions. Run only task files you trust.`
 
@@ -77,8 +77,8 @@ function summary(state: RunState): string {
   if (rest.length) lines.push('', 'Not verified:')
   for (const t of rest) lines.push(`  ${t.id}: ${LABEL[t.status]}${t.reason ? ` - ${t.reason}` : ''}`)
   if (state.status === 'paused') lines.push('', `Paused: ${state.reason}`)
-  if (tasks.some((t) => t.status === 'needs_human')) lines.push('', `Next: cadenza retry ${state.id} <task> -m "...", or fix it in .worktrees/${state.id}/<task> and run cadenza verify ${state.id} <task>`)
-  else if (rest.some((t) => t.status !== 'cancelled')) lines.push('', `Next: cadenza resume ${state.id}`)
+  if (tasks.some((t) => t.status === 'needs_human')) lines.push('', `Next: octtum retry ${state.id} <task> -m "...", or fix it in .worktrees/${state.id}/<task> and run octtum verify ${state.id} <task>`)
+  else if (rest.some((t) => t.status !== 'cancelled')) lines.push('', `Next: octtum resume ${state.id}`)
   return lines.join('\n')
 }
 
@@ -110,7 +110,7 @@ async function drive(engine: Engine): Promise<number> {
       const folder = join(engine.log.dir, 'report')
       const missing = writeReport(state, engine.repo, folder).executions.filter((e) => e.outcome === 'not_measured').length
       console.log(`\nReport: ${relative(process.cwd(), join(folder, 'report.html'))}`)
-      if (missing) console.log(`${missing} execution(s) not measured. Next: cadenza resume ${state.id}`)
+      if (missing) console.log(`${missing} execution(s) not measured. Next: octtum resume ${state.id}`)
       return interrupted ? 130 : missing ? 1 : 0
     }
     console.log(summary(state))
@@ -175,20 +175,20 @@ async function main(argv: string[]): Promise<number> {
     return drive(await Engine.create(repo, cells, config, plainProgress(), { name, question, repetitions, harnesses, hidden: inRepo(experiment.files), hiddenTests: inRepo(experiment.hiddenTests) }))
   }
 
-  if (!existsSync(join(repo, '.cadenza', 'runs', target))) {
-    const dir = join(repo, '.cadenza', 'runs')
+  if (!existsSync(join(repo, '.octtum', 'runs', target))) {
+    const dir = join(repo, '.octtum', 'runs')
     const known = existsSync(dir) ? readdirSync(dir).slice(-5) : []
     throw new Error(`Run not found: ${target}${known.length ? `. Latest: ${known.join(', ')}` : ''}`)
   }
   if (command === 'report') {
-    const folder = values.out ? resolve(values.out) : join(repo, '.cadenza', 'runs', target, 'report')
+    const folder = values.out ? resolve(values.out) : join(repo, '.octtum', 'runs', target, 'report')
     writeReport(RunLog.open(repo, target).state, repo, folder)
     console.log(`Written to ${relative(process.cwd(), folder) || '.'}: report.html, report.md, results.json`)
     return 0
   }
   if (command === 'export') {
     const { CONTENTS, exportRecording } = await import('../server/recording.ts')
-    if (!values.out) throw new Error('Say where to write it: cadenza export <run> --out <folder>')
+    if (!values.out) throw new Error('Say where to write it: octtum export <run> --out <folder>')
     const folder = resolve(values.out)
     if (existsSync(folder) && readdirSync(folder).some((f) => !['index.html', 'app.js', 'app.css', 'recording.js'].includes(f))) throw new Error(`${values.out} has other files. Choose a new folder.`)
     console.log(`${CONTENTS}\n`)
@@ -226,7 +226,7 @@ async function main(argv: string[]): Promise<number> {
 async function ui(port: number, open: boolean): Promise<number> {
   const { startServer } = await import('../server/server.ts')
   const server = await startServer({ folder: process.cwd(), port })
-  console.log(`Cadenza is open at:\n\n  ${server.url}\n\nKeep this terminal open. Ctrl+C stops Cadenza and the agents it started; runs can be resumed later.`)
+  console.log(`Octtum is open at:\n\n  ${server.url}\n\nKeep this terminal open. Ctrl+C stops Octtum and the agents it started; runs can be resumed later.`)
   if (open) {
     const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
     spawn(command, [server.url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref()

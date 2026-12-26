@@ -10,12 +10,12 @@ import { loadConfig, loadTasks } from '../src/core/tasks.ts'
 export type Step = { write?: Record<string, string>; sleep?: number; limit?: boolean; resetsAt?: number; crash?: boolean; denied?: string; command?: string; result?: string }
 type Spec = { deps?: string[]; checks?: string[]; protected?: string[]; extra?: string; steps?: Step[] }
 
-process.env.CADENZA_CLAUDE = join(import.meta.dirname, 'fake-claude.mjs')
+process.env.OCTTUM_CLAUDE = join(import.meta.dirname, 'fake-claude.mjs')
 export const CLI = join(import.meta.dirname, '..', 'src', 'cli', 'main.ts')
 export const has = (file: string) => `test -f ${file}`
 
 export function project(t: TestContext, specs: Record<string, Spec>, options: { config?: string; files?: Record<string, string> } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cadenza-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'octtum-')))
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 3 }))
   const repo = join(root, 'repo')
   const fake = join(root, 'fake')
@@ -26,7 +26,7 @@ export function project(t: TestContext, specs: Record<string, Spec>, options: { 
     writeFileSync(join(repo, file), text)
   }
   put('README.md', 'base\n')
-  if (options.config) put('.cadenza/config.yaml', options.config)
+  if (options.config) put('.octtum/config.yaml', options.config)
   for (const [file, text] of Object.entries(options.files ?? {})) put(file, text)
   for (const [id, s] of Object.entries(specs)) {
     const checks = (s.checks ?? [has(`${id}.txt`)]).map((c, i) => `  - name: check ${i + 1}\n    command: ${JSON.stringify(c)}`).join('\n')

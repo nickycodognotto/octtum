@@ -28,7 +28,7 @@ export function RunHeader({ view, phase, recording, primary }: { view: RunView; 
       {error && <Problem error={error} />}
       {phase === 'paused' && <p>{t(limit ? 'pausedLimit' : 'pausedByYou')} {state.until && !recording && t('pausedUntil', { time: new Date(state.until).toLocaleTimeString(locale(), { timeStyle: 'short' }) })}</p>}
       {phase === 'interrupted' && <p>{t('interruptedText')}</p>}
-      {!recording && view.control === 'terminal' && <p>{t('terminalOnly')} <Copy text={`cadenza resume ${state.id}`} /></p>}
+      {!recording && view.control === 'terminal' && <p>{t('terminalOnly')} <Copy text={`octtum resume ${state.id}`} /></p>}
     </header>
   )
 }

@@ -3,7 +3,7 @@
 Status: Approved (2026-12-25) · Depends on: 001
 
 ## Goal
-`cadenza compare <experiment.yaml>` runs the same tasks under two or more harness configurations, several
+`octtum compare <experiment.yaml>` runs the same tasks under two or more harness configurations, several
 times each, and produces a report that says what changed and how sure we can be.
 
 ## Experiment file
@@ -25,7 +25,7 @@ configs:
 ```
 Per configuration: `model`, `permission_mode`, `allowed_tools`, `settings` (hooks file), `instructions`
 (`project`, `none` or a file used as CLAUDE.md), `reviewer` (optional). Unknown keys are an error. Paths are relative
-to the experiment file. `setup`, `base` and `protected` still come from `.cadenza/config.yaml`; its harness
+to the experiment file. `setup`, `base` and `protected` still come from `.octtum/config.yaml`; its harness
 keys do not apply here, so that each configuration is fully described in the experiment.
 
 ## Behaviour
@@ -34,17 +34,17 @@ keys do not apply here, so that each configuration is fully described in the exp
   would change what the next task measures.
 - **Reviewer** (optional): after the dev stops, a second session reads the diff and the task and returns
   findings; the dev gets one pass to address them (none if there are no findings). Then verification runs. This happens once, before the
-  first verification; retries go to the dev only. The reviewer has read-only tools, and Cadenza checks that
+  first verification; retries go to the dev only. The reviewer has read-only tools, and Octtum checks that
   the worktree did not change while it ran.
 - **Fairness.** Interleave configurations in the queue. Use the clean environment from 001. Record the Claude
   Code version, the base commit and the exact model each session reported, since `sonnet` is an alias that
   moves. Do not use a fallback model.
 - **Hidden tests** (`hidden_tests: [paths]`). These files are absent from the agent's copy and put in place only while
-  Cadenza checks the work. The agent is told that unseen tests exist; it sees their output after a failed attempt.
+  Octtum checks the work. The agent is told that unseen tests exist; it sees their output after a failed attempt.
   Without this an agent can repeat until the tests pass, and a reviewer has nothing left to show. The report
   counts executions that searched for them in the git history or outside the folder.
 - **Blind.** Folders and branches have neutral names, and the copy starts from a commit without history. `hide:
-  [paths]` removes anything else that would reveal the experiment. The experiment file, the task files, `.cadenza/` and the files named by a configuration are removed from
+  [paths]` removes anything else that would reveal the experiment. The experiment file, the task files, `.octtum/` and the files named by a configuration are removed from
   the agent's copy, so it does not know that it is being compared. With `instructions` other than `project`,
   CLAUDE.md and AGENTS.md are removed too: an agent opens them by itself otherwise (seen in a real run). The
   original branch still exists in the same repository, so an agent that goes looking for it can read them.
@@ -64,7 +64,7 @@ cost estimated by Claude Code at list prices, per execution and per verified exe
 attempts that changed protected files. (Needing a human is the same as not verified here.)
 
 ## Report
-Written at the end and by `cadenza report <run> [--out <folder>]`. `report.md` and a self-contained `report.html`, plus `results.json`. It contains: the question, the
+Written at the end and by `octtum report <run> [--out <folder>]`. `report.md` and a self-contained `report.html`, plus `results.json`. It contains: the question, the
 configurations side by side, totals, a per-task table, every failure with its reason and a short excerpt
 with paths removed, and the limits of the result (sample size, versions, date). Rates are shown as counts
 ("13 of 15"), not only as percentages. The report states numbers and never writes a conclusion: that is the author's job.

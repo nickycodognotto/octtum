@@ -6,7 +6,7 @@ browser (src/ui) <-- WebSocket, HTTP --> server (src/server) --> engine (src/cor
       +--- same reducer (core/state.ts) ---    reads  <--- events.jsonl (append-only)
 ```
 
-- **Event log** (`core/log.ts`, ADR-016): `.cadenza/runs/<run>/events.jsonl` is the only source of truth.
+- **Event log** (`core/log.ts`, ADR-016): `.octtum/runs/<run>/events.jsonl` is the only source of truth.
   `core/state.ts` turns events into state. It has no Node imports, so the browser runs the same code.
 - **Engine** (`core/engine.ts`): dependency order, concurrency, attempts, reviewer, checks, usage limits, sleep.
 - **Agent** (`core/claude.ts`, ADR-013, 018): starts `claude -p` in a clean setup and translates stream-json.

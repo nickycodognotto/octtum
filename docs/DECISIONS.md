@@ -3,13 +3,13 @@
 Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 
 ## ADR-001 — Name: Cadenza
-- Date: 2026-12-08 · Status: Accepted
+- Date: 2026-12-08 · Status: Superseded by ADR-026
 - Decision: the project is called **Cadenza**.
 - Pending: check that the name is available on GitHub and npm.
 
 ## ADR-002 — License: MIT
 - Date: 2026-12-08 · Status: Accepted
-- Decision: MIT license, "Copyright (c) 2026 Cadenza contributors".
+- Decision: MIT license, "Copyright (c) 2026 Octtum contributors".
 
 ## ADR-003 — Platforms: macOS, Windows, Linux
 - Date: 2026-12-08 · Status: Accepted
@@ -70,7 +70,7 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 
 ## ADR-016 — State as an append-only event log
 - Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
-- Decision: `.cadenza/runs/<run>/events.jsonl` in the user's repository is the source of truth; no database.
+- Decision: `.octtum/runs/<run>/events.jsonl` in the user's repository is the source of truth; no database.
 
 ## ADR-017 — Interface in the browser first
 - Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
@@ -80,11 +80,11 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Date: 2026-12-25 · Status: Accepted (2026-12-26, with spec 004)
 - Decision: the runner writes what `claude -p --output-format stream-json` reports to the event log (ADR-016);
   the server pushes it over WebSocket. Would supersede ADR-009. Hooks become something a configuration under
-  test may use, not Cadenza's own plumbing.
+  test may use, not Octtum's own plumbing.
 
 ## ADR-019 — Interface: React and React Flow, bundled in memory
 - Date: 2026-12-26 · Status: Accepted
-- Decision: `cadenza ui` bundles `src/ui` with esbuild when it starts. No generated files in the repository and
+- Decision: `octtum ui` bundles `src/ui` with esbuild when it starts. No generated files in the repository and
   still no build step. React Flow only draws the order of the tasks; a free canvas stays deferred (ADR-012).
 - The page rebuilds its state from the event log with the same reducer as the engine, so live runs, reloads and
   recordings share one path.
@@ -97,12 +97,12 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 
 ## ADR-021 — Sleep is not the agent's fault
 - Date: 2026-12-26 · Status: Accepted
-- Decision: while a run is active on macOS, Cadenza holds `caffeinate -i`. If the computer sleeps anyway, a
+- Decision: while a run is active on macOS, Octtum holds `caffeinate -i`. If the computer sleeps anyway, a
   comparison repeats every execution that was in progress, passed or not; a normal run gives the attempt back.
 - Reason: in the first final round of the experiment a Mac slept for eight hours and ten executions "failed"
   only because sleeping used up their time limit.
 
-## ADR-022 — Cadenza is an installable app for anyone, not only a portfolio tool
+## ADR-022 — Octtum is an installable app for anyone, not only a portfolio tool
 - Date: 2026-12-26 · Status: Accepted (direction); details in spec 005
 - Decision: ship a desktop app with installers for macOS, Windows and Linux. Electron stays (ADR-006) and reuses the
   interface of 004 (see ADR-024). Asked for by the owner. Extends ADR-012.
@@ -115,10 +115,20 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 
 ## ADR-024 — The app is not a website
 - Date: 2026-12-26 · Status: Accepted (direction, asked for by the owner); details in spec 005
-- Decision: Cadenza opens in its own window, with no browser, address or local web server. Supersedes ADR-017 and,
-  inside the app, ADR-020, once 005 is built. `cadenza ui` stays as a development tool.
+- Decision: Octtum opens in its own window, with no browser, address or local web server. Supersedes ADR-017 and,
+  inside the app, ADR-020, once 005 is built. `octtum ui` stays as a development tool.
 
 ## ADR-025 — One Architect chat, before the run
 - Date: 2026-12-26 · Status: Accepted (with spec 007)
-- Decision: Cadenza asks whether the user already has specs; if not, a single chat writes the tasks and their tests. Nothing
+- Decision: Octtum asks whether the user already has specs; if not, a single chat writes the tasks and their tests. Nothing
   runs before approval.
+
+## ADR-026 — Name: Octtum, with an octopus as the logo
+- Date: 2026-12-26 · Status: Accepted · Supersedes ADR-001
+- Decision: the project formerly called Cadenza is now Octtum: command `octtum`, folder `.octtum/`, branches `octtum/…`,
+  variables `OCTTUM_…`. Logo: an octopus with eight arms in mint pixels, at every size (`assets/icon/`;
+  the 16 and 24 px versions are drawn by hand).
+- Reason: one head and eight arms working at once is what the product does. A cadenza is one musician playing alone, and
+  another project that coordinates coding agents already uses that name.
+- Checked on 2026-12-26: free on npm, Homebrew and GitHub. `octtum.com` belongs to someone else. No trademark search yet.
+- Projects that used the old name need `.cadenza/` renamed to `.octtum/`. There is no automatic migration: nothing was released.

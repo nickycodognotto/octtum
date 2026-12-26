@@ -59,7 +59,7 @@ export class Engine {
     await ignoreLocally(repo)
     const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14)
     let run = stamp
-    for (let n = 2; existsSync(join(repo, '.cadenza', 'runs', run)); n++) run = `${stamp}-${n}`
+    for (let n = 2; existsSync(join(repo, '.octtum', 'runs', run)); n++) run = `${stamp}-${n}`
     const log = new RunLog(repo, run)
     log.onEvent = onEvent
     log.lock()
@@ -142,7 +142,7 @@ export class Engine {
   }
 
   private refuseInComparison() {
-    if (this.state.comparison) throw new Error('This is a comparison. Human help would change its result; use "cadenza resume" to repeat executions that were not measured.')
+    if (this.state.comparison) throw new Error('This is a comparison. Human help would change its result; use "octtum resume" to repeat executions that were not measured.')
   }
 
   retry(id: string, message?: string, allow?: string[]) {
@@ -165,7 +165,7 @@ export class Engine {
     this.setStatus(id, 'verifying')
     const cwd = this.worktree(id)
     await this.onOwnBranch(id)
-    await commitAll(cwd, `cadenza: manual changes to ${id}`)
+    await commitAll(cwd, `octtum: manual changes to ${id}`)
     const criteria = await this.runCriteria(task, cwd, 1, new AbortController().signal)
     const ok = criteria.every((c) => c.ok)
     this.log.append({ type: 'attempt_finished', data: { ok, reason: ok ? undefined : 'failed again', sha: await head(cwd), criteria } }, id)
@@ -257,7 +257,7 @@ export class Engine {
     const cwd = this.worktree(task.id)
     try {
       if (!(await isDirty(cwd))) await this.exclusive(() => git(this.repo, 'worktree', 'remove', '--force', cwd))
-    } catch { /* only disk space is lost; "cadenza clean" can remove it later */ }
+    } catch { /* only disk space is lost; "octtum clean" can remove it later */ }
   }
 
   /** Git locks shared files when worktrees are created, so those steps run one at a time. */
@@ -321,7 +321,7 @@ export class Engine {
     })
     if (first && task.cell) {
       const instructions = this.harness(task).instructions.source === 'project' ? [] : ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']
-      await hideFiles(cwd, ['.cadenza', ...this.state.comparison!.hidden, ...this.state.comparison!.hiddenTests], instructions)
+      await hideFiles(cwd, ['.octtum', ...this.state.comparison!.hidden, ...this.state.comparison!.hiddenTests], instructions)
     }
     if (signal.aborted) throw new Stopped()
     const startSha = state.startSha ?? (await head(cwd))
@@ -363,7 +363,7 @@ export class Engine {
   /** A second session reads the diff. It has no tool that writes, and anything it still changed is undone. */
   private async review(task: Task, cwd: string, signal: AbortSignal, guard: () => void): Promise<string | undefined> {
     await this.onOwnBranch(task.id)
-    await commitAll(cwd, `${task.title}\n\nCadenza task ${task.id}, before review`)
+    await commitAll(cwd, `${task.title}\n\nOcttum task ${task.id}, before review`)
     const sha = await head(cwd)
     const diff = await git(cwd, 'diff', this.task(task.id).startSha!, 'HEAD')
     const shown = diff.length > MAX_DIFF ? `${diff.slice(0, MAX_DIFF)}\n[cut: read the files for the rest]` : diff
@@ -438,7 +438,7 @@ export class Engine {
   private async check(task: Task, cwd: string, slot: number, signal: AbortSignal, timedOut: boolean): Promise<{ reason?: string; criteria: CriterionResult[]; violations?: string[] }> {
     const startSha = this.task(task.id).startSha!
     await this.onOwnBranch(task.id)
-    await commitAll(cwd, `${task.title}\n\nCadenza task ${task.id}`)
+    await commitAll(cwd, `${task.title}\n\nOcttum task ${task.id}`)
     const touched = matching(await changedFiles(cwd, startSha), [...task.protected, ...this.state.config.protected])
     if (touched.length) {
       // Restored so that a later check cannot pass with altered tests.
@@ -470,7 +470,7 @@ export class Engine {
   }
 
   private shell(command: string, cwd: string, slot: number, minutes: number, signal: AbortSignal) {
-    return exec(command, [], { cwd, shell: true, signal, timeoutMs: minutes * 60_000, env: { ...process.env, CADENZA_SLOT: String(slot) } })
+    return exec(command, [], { cwd, shell: true, signal, timeoutMs: minutes * 60_000, env: { ...process.env, OCTTUM_SLOT: String(slot) } })
   }
 
   private async warn(task: Task) {

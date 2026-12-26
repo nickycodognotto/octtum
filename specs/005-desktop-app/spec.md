@@ -3,13 +3,13 @@
 Status: Approved (2026-12-26), not started · Depends on: 004
 
 ## Goal
-Someone downloads Cadenza, installs it like any other program on macOS, Windows or Linux, opens it from an icon and
+Someone downloads Octtum, installs it like any other program on macOS, Windows or Linux, opens it from an icon and
 uses it without a browser, without a terminal and without installing Node. It is software, not a website.
 
 ## Shape
 Electron (ADR-006): its own window, icon, menu and Dock or taskbar entry. The screens of 004 are reused inside the
 window and talk to the engine through Electron's internal channel. **The app opens no browser, has no address and starts
-no web server.** The engine does not change. The `cadenza` command keeps working; `cadenza ui`, which uses the
+no web server.** The engine does not change. The `octtum` command keeps working; `octtum ui`, which uses the
 browser, stays only as a development tool.
 
 - The window has no Node access: context isolation and sandbox on, navigation locked to the app's own files. Only links to
@@ -18,8 +18,8 @@ browser, stays only as a development tool.
 
 ## What changes for the user
 1. **Projects**: the app opens on a list of recent projects, with "Open a folder". Today the folder comes from the terminal.
-2. **What Cadenza is for**: the first screen says it in one sentence and shows the three steps (describe tasks, agents
-   work, Cadenza checks) before asking for anything.
+2. **What Octtum is for**: the first screen says it in one sentence and shows the three steps (describe tasks, agents
+   work, Octtum checks) before asking for anything.
 3. **What is missing**: git and the chosen AI engine are detected, with instructions for each system. Programs started
    from an icon do not get the terminal's `PATH`, so the usual install places are searched too.
 4. **System notifications** when a run ends or needs a person.
@@ -29,7 +29,7 @@ browser, stays only as a development tool.
 ## Installers
 Built by GitHub Actions (ADR-010): `.dmg` for macOS (Apple silicon and Intel), `.exe` for Windows, `.AppImage` and
 `.deb` for Linux. Installing by terminal is also offered, starting with Homebrew on macOS (`brew install`), from
-Cadenza's own list (tap): Homebrew's main list was announced to refuse unsigned apps from September 2026. The first version is unsigned, and the download page says which warning each system shows and why.
+Octtum's own list (tap): Homebrew's main list was announced to refuse unsigned apps from September 2026. The first version is unsigned, and the download page says which warning each system shows and why.
 Signing on macOS needs a paid Apple account; on Windows, SignPath offers free signing to accepted open source projects.
 
 ## Windows and Linux

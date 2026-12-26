@@ -14,7 +14,7 @@ Status: finished on 2026-12-26, 45 executions. Not published yet. Full report: `
 | Median working time | 1 min 12 s | 1 min 28 s | 46 s |
 
 **On these tasks, yes, but the reviewer was not what made the cheap dev enough.** Haiku alone also ended with every
-task accepted, at about a tenth of the cost of Sonnet, because Cadenza checks the work and sends failures back.
+task accepted, at about a tenth of the cost of Sonnet, because Octtum checks the work and sends failures back.
 The reviewer replaced that second attempt in one task. Sonnet was the fastest.
 
 ## Read this before quoting it
@@ -31,21 +31,21 @@ The reviewer replaced that second attempt in one task. Sonnet was the fastest.
 - The author of the tasks, tests and reference solutions is an AI (Claude). A human review of the tests is pending.
 
 ## Contents
-- Tasks, hidden tests and `experiment/experiment.yaml` are in the `cadenza-demo` repository (a small booking API).
+- Tasks, hidden tests and `experiment/experiment.yaml` are in the `octtum-demo` repository (a small booking API).
 - `reference/` has one solution per task, kept away from the agents' repository. They prove that every task can be
   solved.
 - `pilots/` keeps the reports of the pilots. Pilot 1 asked whether a reviewer improves a Sonnet dev: all 15
   executions passed at the first attempt in every configuration, so the question was changed.
 
 ## Rehearse without quota
-In a clone of `cadenza-demo`:
+In a clone of `octtum-demo`:
 
-    CADENZA_CLAUDE=<cadenza>/experiments/cheap-dev-good-reviewer/reference-agent.mjs cadenza compare experiment/pilot.yaml --yes
+    OCTTUM_CLAUDE=<octtum>/experiments/cheap-dev-good-reviewer/reference-agent.mjs octtum compare experiment/pilot.yaml --yes
 
 Every execution must be verified.
 
 ## Run
-    cadenza compare experiment/pilot.yaml        # 15 executions, 1 repetition
-    cadenza compare experiment/experiment.yaml   # 45 executions, 3 repetitions
+    octtum compare experiment/pilot.yaml        # 15 executions, 1 repetition
+    octtum compare experiment/experiment.yaml   # 45 executions, 3 repetitions
 
 The pilot only checks the difficulty of the tasks. Its results are not part of the final ones.

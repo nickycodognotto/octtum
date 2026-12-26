@@ -22,12 +22,12 @@ export async function repoRoot(cwd: string): Promise<string | undefined> {
 export const isDirty = async (cwd: string) => (await git(cwd, 'status', '--porcelain')) !== ''
 export const head = (cwd: string) => git(cwd, 'rev-parse', 'HEAD')
 
-/** Ignores Cadenza's folders for this clone only, without touching the user's .gitignore. */
+/** Ignores Octtum's folders for this clone only, without touching the user's .gitignore. */
 export async function ignoreLocally(repo: string) {
   const common = await git(repo, 'rev-parse', '--git-common-dir')
   const file = join(isAbsolute(common) ? common : join(repo, common), 'info', 'exclude')
   const current = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const missing = ['/.worktrees/', '/.cadenza/runs/'].filter((line) => !current.split('\n').includes(line))
+  const missing = ['/.worktrees/', '/.octtum/runs/'].filter((line) => !current.split('\n').includes(line))
   if (!missing.length) return
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`)
@@ -36,7 +36,7 @@ export async function ignoreLocally(repo: string) {
 async function identity(cwd: string): Promise<string[]> {
   const hasEmail = (await tryGit(cwd, 'config', 'user.email')).ok
   const base = ['-c', 'commit.gpgsign=false']
-  return hasEmail ? base : [...base, '-c', 'user.name=Cadenza', '-c', 'user.email=cadenza@localhost']
+  return hasEmail ? base : [...base, '-c', 'user.name=Octtum', '-c', 'user.email=octtum@localhost']
 }
 
 export async function addWorktree(repo: string, path: string, branch: string, start: string) {
@@ -94,7 +94,7 @@ export async function restoreFiles(cwd: string, from: string, files: string[]) {
     if (existed) await git(cwd, 'checkout', from, '--', file)
     else rmSync(join(cwd, file), { force: true })
   }
-  await commitAll(cwd, 'cadenza: restore protected files')
+  await commitAll(cwd, 'octtum: restore protected files')
 }
 
 const TEST_CONFIG = /(^|\/)((vite|vitest|jest|playwright|cypress|karma)\.config\.[^/]+|\.mocharc[^/]*|pytest\.ini|tox\.ini|conftest\.py|setup\.cfg|pyproject\.toml|Makefile)$/

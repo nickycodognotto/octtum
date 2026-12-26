@@ -1,8 +1,8 @@
 # Usability test
 
-Covers acceptance criteria 1 to 3 of spec 004. Needs 3 people who have not seen Cadenza. About 10 minutes each.
+Covers acceptance criteria 1 to 3 of spec 004. Needs 3 people who have not seen Octtum. About 10 minutes each.
 
-Prepare: remove `~/cadenza-sample` if it is there, run `cadenza ui`, give the person the start screen.
+Prepare: remove `~/octtum-sample` if it is there, run `octtum ui`, give the person the start screen.
 Say only: "This hands programming tasks to AI agents. Think out loud. I will not help."
 
 1. "Get the example running." Time from the start screen until the run is in progress. **Goal: under 3 minutes.**

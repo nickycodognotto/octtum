@@ -41,7 +41,7 @@ export type Experiment = {
   tasks: Task[]
   /** Absolute paths that would tell an agent it is part of an experiment. */
   files: string[]
-  /** Absolute paths of tests that are only present while Cadenza checks the work. */
+  /** Absolute paths of tests that are only present while Octtum checks the work. */
   hiddenTests: string[]
 }
 
@@ -143,9 +143,9 @@ export function loadTasks(folder: string): Task[] {
 }
 
 export function loadConfig(repo: string): Config {
-  const file = join(repo, '.cadenza', 'config.yaml')
+  const file = join(repo, '.octtum', 'config.yaml')
   const problems: string[] = []
-  const where = '.cadenza/config.yaml'
+  const where = '.octtum/config.yaml'
   const raw = existsSync(file) ? readYaml(readFileSync(file, 'utf8'), where, problems) : {}
   unknownKeys(raw, ['concurrency', 'setup', 'base', 'protected', ...HARNESS_KEYS], where, problems)
   const { concurrency = 3, protected: globs = [] } = raw

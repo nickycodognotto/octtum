@@ -1,7 +1,7 @@
-# Cadenza — project conventions
+# Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: specs 001 (runner), 002 (comparison) and 004 (interface, `cadenza ui`) implemented. 003 (public experiment): see its README. Scope: ADR-012.
+Status: specs 001 (runner), 002 (comparison) and 004 (interface, `octtum ui`) implemented. 003 (public experiment): see its README. Scope: ADR-012.
 
 ## Stack
 - TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow).

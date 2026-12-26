@@ -67,7 +67,7 @@ const looksOutside = (detail: string, tests: string[]) => tests.some((path) => d
 
 function freshTask(run: string, task: Task, restarts = 0): TaskState {
   return {
-    id: task.id, title: task.title, status: 'queued', branch: `cadenza/${run}/${task.cell?.slug ?? task.id}${restarts ? `--x${restarts + 1}` : ''}`,
+    id: task.id, title: task.title, status: 'queued', branch: `octtum/${run}/${task.cell?.slug ?? task.id}${restarts ? `--x${restarts + 1}` : ''}`,
     attempts: 0, attemptsInSet: 0, passed: 0, total: task.acceptance.length, criteria: [], denied: [], deniedCommands: [], allowed: [], warnings: [], workMs: 0,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costs: {}, models: [], versions: [], restarts, sessions: 0, violations: 0, peeked: false,
   }

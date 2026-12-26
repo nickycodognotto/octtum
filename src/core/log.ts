@@ -12,7 +12,7 @@ export class RunLog {
 
   constructor(repo: string, run: string) {
     this.run = run
-    this.dir = join(repo, '.cadenza', 'runs', run)
+    this.dir = join(repo, '.octtum', 'runs', run)
   }
 
   static open(repo: string, run: string): RunLog {
@@ -74,7 +74,7 @@ export class RunLog {
 /** The process working on a run, if it is still alive. */
 export function lockOwner(repo: string, run: string): number | undefined {
   try {
-    const pid = Number(readFileSync(join(repo, '.cadenza', 'runs', run, 'lock'), 'utf8'))
+    const pid = Number(readFileSync(join(repo, '.octtum', 'runs', run, 'lock'), 'utf8'))
     return pid && isAlive(pid) ? pid : undefined
   } catch { return undefined }
 }

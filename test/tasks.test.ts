@@ -14,7 +14,7 @@ test('a cycle is rejected with its ids and nothing is created', (t) => {
   assert.equal(result.status, 2)
   assert.match(result.stderr, /cycle: a -> c -> b -> a/)
   assert.equal(existsSync(join(p.repo, '.worktrees')), false)
-  assert.equal(existsSync(join(p.repo, '.cadenza', 'runs')), false)
+  assert.equal(existsSync(join(p.repo, '.octtum', 'runs')), false)
 })
 
 test('all problems are reported at once', () => {

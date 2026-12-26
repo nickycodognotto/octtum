@@ -3,6 +3,7 @@ import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
 import '@fontsource/ibm-plex-sans/latin-600.css'
 import '@xyflow/react/dist/style.css'
+import mark from '../../assets/icon/mark-24.svg'
 import './app.css'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -27,8 +28,8 @@ function Shell({ project, run, page, comparison, children, below }: { project?: 
   return (
     <>
       <header className="top">
-        <span className="logo"><svg viewBox="0 0 16 15" width="16" height="15" aria-hidden="true"><path d="M0 8h4v7H0zM6 4h4v11H6z" fill="#959aa3" /><path d="M12 0h4v15h-4z" fill="#e8e9eb" /></svg><strong>Cadenza</strong></span>
-        <nav aria-label="Cadenza">
+        <span className="logo"><img src={mark} width="24" height="24" alt="" /><strong>Octtum</strong></span>
+        <nav aria-label="Octtum">
           {project !== undefined && tab('#/', 'start', t('start'))}
           {run && tab(`#/run/${run}`, 'monitor', t('progress'))}
           {run && comparison && tab(`#/run/${run}/report`, 'report', t('report'))}
@@ -57,7 +58,7 @@ function RunScreens({ view, path, project, replay }: { view: RunView; path: stri
   const recording = Boolean(replay)
   const phase = state && phaseOf(state.status, view.control, recording)
   const needs = state && !state.comparison ? Object.values(state.tasks).filter((x) => x.status === 'needs_human').length : 0
-  useEffect(() => { document.title = `${needs ? `(${needs}) ${t('stNeeds')} · ` : ''}Cadenza` }, [needs, lang])
+  useEffect(() => { document.title = `${needs ? `(${needs}) ${t('stNeeds')} · ` : ''}Octtum` }, [needs, lang])
   const [kind, id] = path
   // A new screen starts at the top, with the focus on its beginning.
   useEffect(() => { scrollTo(0, 0) }, [kind, id])
@@ -112,5 +113,5 @@ function Recorded({ replay }: { replay: Replay }) {
   return <RunScreens view={replay} replay={replay} path={screen === 'run' ? rest : []} />
 }
 
-const recording = window.CADENZA_RECORDING
+const recording = window.OCTTUM_RECORDING
 createRoot(document.getElementById('root')!).render(recording ? <Recorded replay={new Replay(recording)} /> : <App />)

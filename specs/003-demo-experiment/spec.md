@@ -3,9 +3,9 @@
 Status: Approved (2026-12-25), final run done, not published · Depends on: 001, 002
 
 ## Goal
-A public, repeatable experiment that shows what Cadenza measures, for a reader who has five minutes.
+A public, repeatable experiment that shows what Octtum measures, for a reader who has five minutes.
 
-## Demo repository (separate, public: `cadenza-demo`)
+## Demo repository (separate, public: `octtum-demo`)
 A small booking API in TypeScript with tests. No real data, no secrets, nothing copied from private
 projects. Five tasks as 001 task files:
 
@@ -44,7 +44,7 @@ reviewer; this design does not separate the two.
    mixed with the final ones, and the write-up says that a pilot was used to adjust difficulty.
 3. Full run, then publish the report and, once 004 exists, a replay of it.
 
-## Write-up (in the Cadenza README)
+## Write-up (in the Octtum README)
 The question, how it was measured, the numbers, two or three failures analysed (what the agent did, what
 in the harness could prevent it), what the data does **not** show, and how to reproduce it.
 

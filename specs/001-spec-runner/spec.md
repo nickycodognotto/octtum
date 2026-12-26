@@ -3,7 +3,7 @@
 Status: Approved (2026-12-25) · Depends on: nothing
 
 ## Goal
-`cadenza run <folder>` executes every task file in a folder with Claude Code, in parallel, and reports
+`octtum run <folder>` executes every task file in a folder with Claude Code, in parallel, and reports
 which ones are **verified** and which need a human.
 
 ## User stories
@@ -29,7 +29,7 @@ verify_timeout_minutes: 5   # optional, per acceptance command, default 5
 ---
 ```
 
-Project settings live in `.cadenza/config.yaml`: `concurrency` (default 3), `setup` (command run in each
+Project settings live in `.octtum/config.yaml`: `concurrency` (default 3), `setup` (command run in each
 new worktree, e.g. `npm ci`), `base` (branch, default the current one) and the harness configuration
 (see 002): `model`, `permission_mode` (default `acceptEdits`), `allowed_tools` (default: file reading and
 editing, plus `Bash` limited to the acceptance and setup commands) and `protected` globs for every task.
@@ -38,21 +38,21 @@ editing, plus `Bash` limited to the acceptance and setup commands) and `protecte
 - **Validate first.** Missing fields, duplicate ids, unknown or cyclic dependencies stop the run before any
   agent starts. So does a missing or logged-out `claude`, or a folder that is not a git repository.
   Uncommitted changes produce a warning, because worktrees only contain committed files.
-  `cadenza check <folder>` does only this.
+  `octtum check <folder>` does only this.
 - **Baseline.** Before the agent starts, run the acceptance commands in the fresh worktree. If all pass,
   the criteria prove nothing: the task becomes `needs_human` ("already passes") and uses no quota.
 - **Order.** A task starts when all its dependencies are verified and a concurrency slot is free. If a
   dependency ends otherwise, the dependent task is `blocked`.
-- **Isolation.** One worktree per task in `.worktrees/<run>/<id>`, branch `cadenza/<run>/<id>`, created from
+- **Isolation.** One worktree per task in `.worktrees/<run>/<id>`, branch `octtum/<run>/<id>`, created from
   `base` plus the branches of its direct dependencies. A merge conflict or a failing `setup` means
-  `needs_human`. Each slot gets a `CADENZA_SLOT` number (1..concurrency) so that projects can pick
-  different ports or databases. `.worktrees/` and `.cadenza/runs/` are ignored through `.git/info/exclude`,
+  `needs_human`. Each slot gets a `OCTTUM_SLOT` number (1..concurrency) so that projects can pick
+  different ports or databases. `.worktrees/` and `.octtum/runs/` are ignored through `.git/info/exclude`,
   without editing the user's files.
 - **Runner.** `claude -p --output-format stream-json --verbose` with the model, permission mode and allowed
   tools from the configuration, and `--permission-prompts none`. No API key, no token handling.
 - **Clean environment.** The user's global CLAUDE.md, hooks, plugins and MCP servers are not loaded. They may
   tell an agent to write outside the worktree, and they make results differ between machines.
-- **Verification.** After the agent stops, Cadenza commits everything on the task branch, then runs every
+- **Verification.** After the agent stops, Octtum commits everything on the task branch, then runs every
   acceptance command on that commit. The task file is read once, at the start of the run, so editing it in a
   worktree changes nothing. Any change to a `protected` path since the branch was created fails the attempt.
 - **Weak proof is visible.** If the task protects nothing, or the agent changed files that decide how tests
@@ -63,12 +63,12 @@ editing, plus `Bash` limited to the acceptance and setup commands) and `protecte
 - **Permissions.** A denied tool call is recorded. If the task then fails, the denial is shown as a reason.
 - **Usage limit.** If Claude Code reports a usage or rate limit, pause the queue; do not count an attempt.
   Continue at the reset time when it is reported, otherwise on `resume`.
-- **Result.** Every task leaves its work on its branch, verified or not. Cadenza never merges into `base`,
-  never pushes, and deletes nothing by itself. `cadenza clean <run>` removes worktrees and keeps branches.
-- **After a human steps in.** `cadenza retry <run> <task> [-m "message"]` gives the agent a new set of
-  attempts. `cadenza verify <run> <task>` only re-runs the criteria, for when you fixed it by hand. Either one
+- **Result.** Every task leaves its work on its branch, verified or not. Octtum never merges into `base`,
+  never pushes, and deletes nothing by itself. `octtum clean <run>` removes worktrees and keeps branches.
+- **After a human steps in.** `octtum retry <run> <task> [-m "message"]` gives the agent a new set of
+  attempts. `octtum verify <run> <task>` only re-runs the criteria, for when you fixed it by hand. Either one
   releases the blocked dependents when it passes.
-- **Interrupt and resume.** Ctrl+C stops the agents and keeps the state. `cadenza resume <run>` continues
+- **Interrupt and resume.** Ctrl+C stops the agents and keeps the state. `octtum resume <run>` continues
   without repeating verified tasks. A lock stops two processes from working on the same run.
 
 ## States
@@ -76,7 +76,7 @@ Task: `queued`, `preparing`, `running`, `verifying`, `verified`, `needs_human`, 
 Run: `running`, `paused`, `finished`. `needs_human` always carries a reason.
 
 ## Data (the contract 004 reads)
-`.cadenza/runs/<run>/events.jsonl` is append-only, one event per line (`ts`, `run`, `task`, `attempt`,
+`.octtum/runs/<run>/events.jsonl` is append-only, one event per line (`ts`, `run`, `task`, `attempt`,
 `type`, `data`), and is the source of truth. `state.json` is derived from it. Raw agent output is kept per
 attempt and may contain anything the agent read, so it is never published. The scheduler is a library in
 `src/core` that accepts pause, resume, cancel and retry; the CLI is one client of it and 004 is another.

@@ -38,6 +38,6 @@ No MCP server, extra directory or auto memory was loaded. A command outside the 
 The global `PreToolUse` hook was checked separately with `--include-hook-events` (see the pull request).
 
 ## Known limits
-- `kill -9` on Cadenza leaves its running agents alive until they finish; Ctrl+C and closing the terminal stop
+- `kill -9` on Octtum leaves its running agents alive until they finish; Ctrl+C and closing the terminal stop
   them. Wait before resuming after a forced kill.
 - Developed and tested on macOS only.

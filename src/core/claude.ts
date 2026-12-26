@@ -37,7 +37,7 @@ export type AgentRequest = {
   onEvent: (event: AgentEvent) => void
 }
 
-const binary = () => process.env.CADENZA_CLAUDE ?? 'claude'
+const binary = () => process.env.OCTTUM_CLAUDE ?? 'claude'
 
 /** Uses the installed, logged-in Claude Code. An API key in the shell would silently bill the API instead. */
 function agentEnv(): NodeJS.ProcessEnv {
