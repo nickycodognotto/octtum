@@ -195,3 +195,19 @@ textarea.code { font-family: var(--mono); font-size: 12.5px; }
 .approval ul { margin-bottom: 12px; }
 @media (max-width: 900px) { .talk { grid-template-columns: 1fr; } .talk > .draft { padding: 20px 0 0; border: 0; border-top: 1px solid var(--line); min-height: 0; } }
 .after { margin-top: 20px; }
+
+.octopus { position: relative; display: block; flex: none; }
+.octopus img { position: absolute; inset: 0; image-rendering: pixelated; }
+.octopus img + img { opacity: 0; }
+.busy-octopus { animation: float 1.6s steps(4) infinite alternate; }
+.busy-octopus img { animation: frame 0.8s steps(1) infinite; } .busy-octopus img + img { animation-delay: -0.4s; }
+@keyframes frame { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes float { to { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .busy-octopus, .busy-octopus img { animation: none; } }
+.center { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 0 8px; text-align: center; }
+.center h1 { margin: 0; font-size: 26px; } .center .row { justify-content: center; } .center form { text-align: left; }
+.options { width: 100%; max-width: 460px; margin-top: 8px; border-top: 1px solid var(--line); }
+.options a { display: flex; justify-content: space-between; gap: 16px; padding: 15px 4px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 500; text-align: left; text-decoration: none; }
+.options a::after { content: '\2192'; color: var(--dim); }
+.thinking { display: flex; align-items: center; gap: 14px; }
+.thinking > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }

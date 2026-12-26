@@ -25,7 +25,7 @@ export function SettingsPage({ status, reload }: { status: Status; reload: () =>
         <label>{t('languageLabel')}
           <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}><option value="en">English</option><option value="pt">Português</option></select>
         </label>
-        <label>{t('atOnce')}<input type="number" min={1} max={10} step={1} value={(atOnce ?? app.concurrency) || ''} onChange={(e) => change(Number(e.target.value))} /><span className="help">{t('atOnceSetting')}</span></label>
+        <label>{t('atOnce')}<input type="number" min={1} max={10} step={1} value={(atOnce ?? app.concurrency) || ''} onChange={(e) => change(Number(e.target.value))} /></label>
       </div>
       {save.error && <Problem error={save.error} />}
       <Connections />

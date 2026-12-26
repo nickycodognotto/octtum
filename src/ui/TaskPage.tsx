@@ -72,9 +72,8 @@ export function TaskPage({ view, id, phase, recording }: { view: RunView; id: st
               <dt>{t('attempts')}</dt><dd>{task.attempts}</dd>
               <dt>{t('workTime')}</dt><dd>{duration(task.workMs)}</dd>
               <dt>{t('tokens')}</dt><dd>{compact(tokensOf(task.usage))}</dd>
-              {costOf(task) > 0 && <><dt>{t('cost')}</dt><dd>{money(costOf(task))}</dd></>}
+              {costOf(task) > 0 && <><dt>{t('cost')}</dt><dd title={t('costHelp')}>{money(costOf(task))}</dd></>}
             </dl>
-            {costOf(task) > 0 && <p className="help">{t('costHelp')}</p>}
           </section>
           <section>
             <h2>{t('description')}</h2>
@@ -103,7 +102,7 @@ function Help({ run, task }: { run: string; task: TaskState }) {
       {commands.length > 0 && <p>{t('whyDenied')}</p>}
       {simple.length > 0 && <fieldset><legend>{t('allow')}</legend>{simple.map((c) => <label key={c} className="pick"><input type="checkbox" checked={allowed.includes(c)} onChange={(e) => setAllowed(e.target.checked ? [...allowed, c] : allowed.filter((x) => x !== c))} /><code>{c}</code></label>)}</fieldset>}
       {simple.length < commands.length && <p className="help">{t('allowLong')}</p>}
-      <label>{t('helpAgent')}<textarea rows={3} maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} /><span className="help">{t('helpAgentHint')} {t('retryNote')}</span></label>
+      <label>{t('helpAgent')}<textarea rows={3} maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
       {error && <Problem error={error} />}
       <div className="row"><button type="submit" className="primary" disabled={busy}>{t('retry')}</button>
         {task.startSha && <button type="button" disabled={busy} onClick={() => void attempt(() => act(run, 'verify', { task: task.id }))}>{t('fixedIt')}</button>}</div>
@@ -148,9 +147,8 @@ function Work({ run, id, task }: { run: string; id: string; task: TaskState }) {
     <section>
       <h2>{t('work')}</h2>
       <p>Branch <Copy text={task.branch} /></p>
-      <p className="help">{t('branchHelp')}</p>
       {task.status === 'verified' && <p>{t('mergeHelp')} <Copy text={`git merge ${task.branch}`} /></p>}
-      {value?.folder && <><button type="button" disabled={busy} onClick={() => void go(() => act(run, 'open', { task: id }))}>{t('openFolder')}</button><p className="help">{t('worktreeHelp')}</p></>}
+      {value?.folder && <button type="button" disabled={busy} onClick={() => void go(() => act(run, 'open', { task: id }))}>{t('openFolder')}</button>}
       {error && <Problem error={error} />}
     </section>
   )

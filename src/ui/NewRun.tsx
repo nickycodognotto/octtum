@@ -19,12 +19,12 @@ After 5 wrong passwords, refuse new logins for 15 minutes.`
 type Services = Status['services']
 const serviceOf = (value: string, services: Services) => services.find((s) => value.startsWith(`${s.id}/`))
 
-export function ModelPicker({ label, help, value, none, services, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; onChange: (v: string) => void }) {
+export function ModelPicker({ label, value, none, services, onChange }: { label: string; value: string; none?: boolean; services: Services; onChange: (v: string) => void }) {
   const service = serviceOf(value, services)
   const known = service || MODELS.some(([id]) => id === value) || (none && value === 'default')
   return (
     <div>
-      <ModelSelect {...{ label, help, none, services, onChange, known }} value={service ? `${service.id}/` : value} />
+      <ModelSelect {...{ label, none, services, onChange, known }} value={service ? `${service.id}/` : value} />
       {service && <ModelName key={service.id} service={service} value={value.slice(service.id.length + 1)} onChange={(name) => onChange(`${service.id}/${name}`)} />}
     </div>
   )
@@ -37,11 +37,11 @@ function ModelName({ service, value, onChange }: { service: Services[number]; va
     <label className="under">{t('modelAt', { name: service.name })}
       <input type="text" required value={value} list={id} onChange={(e) => onChange(e.target.value.trim())} spellCheck={false} autoComplete="off" />
       <datalist id={id}>{models?.map((m) => <option key={m} value={m} />)}</datalist>
-      <span className="help">{error ? say(error.message) : t(models ? 'modelAtHelp' : 'loading')}</span>
+      {(error || !models) && <span className="help">{error ? say(error.message) : t('loading')}</span>}
     </label>
   )
 }
-function ModelSelect({ label, help, value, none, services, known, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; known: unknown; onChange: (v: string) => void }) {
+function ModelSelect({ label, value, none, services, known, onChange }: { label: string; value: string; none?: boolean; services: Services; known: unknown; onChange: (v: string) => void }) {
   return (
     <label>{label}
       <select value={value} onChange={(e) => onChange(e.target.value)}>
@@ -50,12 +50,11 @@ function ModelSelect({ label, help, value, none, services, known, onChange }: { 
         {services.length > 0 && <optgroup label={t('otherServices')}>{services.map((s) => <option key={s.id} value={`${s.id}/`}>{s.name}</option>)}</optgroup>}
         {!known && <option value={value}>{value}</option>}
       </select>
-      {help && <span className="help">{help}</span>}
     </label>
   )
 }
-function Whole({ label, help, value, onChange }: { label: string; help: string; value: number; onChange: (v: number) => void }) {
-  return <label>{label}<input type="number" min={1} max={10} step={1} value={value || ''} onChange={(e) => onChange(Number(e.target.value))} /><span className="help">{help}</span></label>
+function Whole({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  return <label>{label}<input type="number" min={1} max={10} step={1} value={value || ''} onChange={(e) => onChange(Number(e.target.value))} /></label>
 }
 
 export function NewRun({ status, query, reload }: { status: Status; query: URLSearchParams; reload: () => void }) {
@@ -96,7 +95,6 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
         <form onSubmit={(e) => { e.preventDefault(); go(isFile ? 3 : 2) }}>
           <fieldset>
             <legend>{t('taskFolder')}</legend>
-            <p className="help">{t('taskFolderHelp')}</p>
             {status.folders.map((f) => <label key={f.path} className="pick"><input type="radio" name="folder" required checked={source === f.path} onChange={() => go(1, f.path)} /><code>{f.path}</code><span className="dim">{plural(f.tasks, 'taskCount1', 'tasksCount')}</span></label>)}
           </fieldset>
           {compare && status.experiments.length > 0 && <fieldset>
@@ -111,16 +109,15 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
         <form onSubmit={(e) => { e.preventDefault(); go(3) }}>
           {!compare && <div className="fields">
             <ModelPicker services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
-            <ModelPicker services={status.services} label={t('reviewer')} help={t('reviewerHelp')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
+            <ModelPicker services={status.services} label={t('reviewer')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
           </div>}
           {compare && <>
             <h3>{t('setups')}</h3>
-            <p className="help">{t('reviewerHelp')}</p>
             {setups.map((s, i) => {
               const change = (part: Setup) => setSetups(setups.map((x, j) => (j === i ? { ...x, ...part } : x)))
               return <fieldset key={i} className="fields setup">
                 <legend>{t('setupN', { n: i + 1 })}</legend>
-                <label>{t('setupName')}<input type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title={t('setupNameHelp')} value={s.name} onChange={(e) => change({ name: e.target.value })} /><span className="help">{t('setupNameHelp')}</span></label>
+                <label>{t('setupName')}<input type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title={t('setupNameHelp')} value={s.name} onChange={(e) => change({ name: e.target.value })} /></label>
                 <ModelPicker services={status.services} label={t('devModel')} value={s.model ?? ''} onChange={(model) => change({ model })} />
                 <ModelPicker services={status.services} label={t('reviewer')} none value={s.reviewer ?? ''} onChange={(reviewer) => change({ reviewer })} />
                 {setups.length > 2 && <button type="button" onClick={() => setSetups(setups.filter((_, j) => j !== i))}>{t('removeSetup', { name: s.name ?? '' })}</button>}
@@ -130,8 +127,8 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
             <label>{t('question')}<input type="text" value={question} maxLength={200} onChange={(e) => setQuestion(e.target.value)} /></label>
           </>}
           <div className="fields">
-            {compare && <Whole label={t('repetitions')} help={t('repetitionsHelp')} value={repetitions} onChange={setRepetitions} />}
-            <Whole label={t('atOnce')} help={t('atOnceHelp')} value={atOnce} onChange={setAtOnce} />
+            {compare && <Whole label={t('repetitions')} value={repetitions} onChange={setRepetitions} />}
+            <Whole label={t('atOnce')} value={atOnce} onChange={setAtOnce} />
           </div>
           <div className="row"><button type="submit" className="primary">{t('next')}</button><button type="button" onClick={() => go(1)}>{t('back')}</button></div>
         </form>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { Status } from '../server/session.ts'
 import { api, desktop } from './api.ts'
 import { say, t } from './i18n.ts'
+import { Octopus } from './Octopus.tsx'
 import { Copy, Problem, State, useAction } from './parts.tsx'
 import { doneCount, PHASE, phaseOf, runDate, type Look } from './view.ts'
 
@@ -54,36 +55,22 @@ export function Start({ status, reload }: { status: Status; reload: () => void }
   }
   return (
     <main className="page">
-      <h1>{t('startTitle')}</h1>
-      <p className="lead">{t('startIntro')}</p>
-      <div className="choices">
-        <section>
-          <h2>{t('architect')}</h2>
-          <p>{t('architectText')}</p>
-          {(ok || status.empty) && <a className="button" href="#/architect">{t(status.talked ? 'continueTalk' : 'talkToArchitect')}</a>}
-        </section>
-        <section>
-          <h2>{t('runTasks')}</h2>
-          <p>{t('runTasksText')}</p>
-          {ok && <a className={`button${status.isSample ? '' : ' primary'}`} href="#/new">{t('newRun')}</a>}
-        </section>
-        <section>
-          <h2>{t('compare')}</h2>
-          <p>{t('compareText')}</p>
+      <div className="center">
+        <Octopus busy={status.runs.some((r) => r.control === 'here')} />
+        <h1>{status.name}</h1>
+        <div className="row">
+          {ok && <a className={`button${status.folders.length ? ' primary' : ''}`} href="#/new">{t('newRun')}</a>}
+          {(ok || status.empty) && <a className={`button${status.folders.length ? '' : ' primary'}`} href="#/architect">{t(status.talked ? 'continueTalk' : 'talkToArchitect')}</a>}
           {ok && <a className="button" href="#/new?kind=compare">{t('newComparison')}</a>}
-        </section>
-        <section>
-          <h2>{t('sample')}</h2>
-          <p>{status.isSample ? t('sampleOpen') : t('sampleText', { path: status.sample })}</p>
-          <button type="button" className={status.isSample || !ok ? 'primary' : ''} disabled={sample.busy || Boolean(status.claude)} onClick={openSample}>{t(status.isSample ? 'runSample' : 'sample')}</button>
-          {sample.error && <Problem error={sample.error} />}
-        </section>
+          {(!ok || status.isSample || !desktop) && <button type="button" disabled={sample.busy || Boolean(status.claude)} onClick={openSample}>{t(status.isSample ? 'runSample' : 'sample')}</button>}
+        </div>
+        {sample.error && <Problem error={sample.error} />}
       </div>
-      <section>
+      {(!ok || status.dirty) && <section>
         <h2>{t('ready')}</h2>
-        <Checks status={status} all />
-        {!ok && <button type="button" onClick={reload}>{t('checkAgain')}</button>}
-      </section>
+        <Checks status={status} all={false} />
+        <button type="button" onClick={reload}>{t('checkAgain')}</button>
+      </section>}
       <section>
         <h2>{t('runs')}</h2>
         {status.runs.length === 0 ? <p className="dim">{t('noRuns')}</p> : (

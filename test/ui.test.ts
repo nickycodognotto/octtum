@@ -37,7 +37,7 @@ test('from the first page to a fixed task, with the keyboard and in both languag
   const check = async (screen: string) => assert.deepEqual(await audit(page), [], screen)
   await page.goto(server.url)
   assert.ok(!page.url().includes('token'), 'the token does not stay in the address')
-  await page.getByRole('heading', { name: 'O que você quer fazer?' }).waitFor()
+  await page.getByRole('heading', { level: 1 }).waitFor()
   await check('start')
   await page.getByRole('link', { name: 'Nova rodada' }).press('Enter')
   await page.getByRole('radio', { name: /tasks/ }).press('Space')

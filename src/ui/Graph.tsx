@@ -42,7 +42,6 @@ export function OrderGraph({ tasks, look, href }: { tasks: Item[]; look?: (id: s
   return (
     <section>
       <h2>{t('order')}</h2>
-      <p className="help">{t('orderHelp')}</p>
       <div className="graph" style={{ height: Math.min(520, height + 70) }}>
         <ReactFlow key={`${lang} ${tasks.map((x) => x.id)}`} nodes={nodes} edges={edges} nodeTypes={TYPES} fitView fitViewOptions={{ maxZoom: 1, padding: 0.12 }} minZoom={0.3} maxZoom={1.5} className="dark"
           nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false} aria-label={t('order')}>

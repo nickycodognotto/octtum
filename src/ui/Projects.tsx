@@ -2,6 +2,7 @@ import type { AppInfo } from '../app/settings.ts'
 import type { Status } from '../server/session.ts'
 import { api } from './api.ts'
 import { t } from './i18n.ts'
+import { Octopus } from './Octopus.tsx'
 import { Problem, useAction, useLoad } from './parts.tsx'
 import { Checks } from './Start.tsx'
 
@@ -26,32 +27,27 @@ export function Projects({ status, reload }: { status: Status; reload: () => voi
   const ready = status.git && !status.claude
   return (
     <main className="page">
-      <h1>{t('homeTitle')}</h1>
-      <ol className="choices how">
-        <li><h2>{t('how1')}</h2><p>{t('how1Text')}</p></li>
-        <li><h2>{t('how2')}</h2><p>{t('how2Text')}</p></li>
-        <li><h2>{t('how3')}</h2><p>{t('how3Text')}</p></li>
-      </ol>
+      <div className="center">
+        <Octopus busy={busy} />
+        <h1>{t('homeTitle')}</h1>
+        <div className="row">
+          <button type="button" className={recent.length || !ready ? 'primary' : ''} disabled={busy} onClick={() => void choose()}>{t('chooseFolder')}</button>
+          <button type="button" className={recent.length || !ready ? '' : 'primary'} disabled={busy || !ready} onClick={() => void sample()}>{t('sample')}</button>
+        </div>
+        {error && <Problem error={error} />}
+      </div>
       {!ready && <section>
         <h2>{t('missing')}</h2>
         <Checks status={status} all={false} tools />
         <button type="button" onClick={reload}>{t('checkAgain')}</button>
       </section>}
-      <section>
+      {recent.length > 0 && <section>
         <h2>{t('yourProjects')}</h2>
-        {recent.length === 0 ? <p className="dim">{t('noProjects')}</p> : (
-          <ul className="projects">{recent.map(({ path, name, missing }) => <li key={path}>
+        <ul className="projects">{recent.map(({ path, name, missing }) => <li key={path}>
             <button type="button" className="plain" disabled={busy || missing} onClick={() => void open(path)}><strong>{name}</strong><code>{path}</code></button>
             {missing && <><span className="warn">{t('folderGone')}</span><button type="button" className="small" onClick={() => void forget(path)} aria-label={`${t('removeFromList')}: ${name}`}>{t('removeFromList')}</button></>}
           </li>)}</ul>
-        )}
-        {error && <Problem error={error} />}
-        <div className="row spaced">
-          <button type="button" className={recent.length || !ready ? 'primary' : ''} disabled={busy} onClick={() => void choose()}>{t('chooseFolder')}</button>
-          <button type="button" className={recent.length || !ready ? '' : 'primary'} disabled={busy || !ready} onClick={() => void sample()}>{t('sample')}</button>
-        </div>
-        <p className="help">{t('sampleText', { path: status.sample })}</p>
-      </section>
+      </section>}
     </main>
   )
 }

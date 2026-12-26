@@ -106,7 +106,6 @@ function Matrix({ state, phase }: { state: RunState; phase: Phase }) {
   return (
     <section>
       <h2>{t('tasks')}</h2>
-      <p className="help">{t('matrixHelp')}</p>
       <div className="scroll" tabIndex={0} role="region" aria-label={t('tasks')}>
         <table>
           <thead><tr><th scope="col">{t('task')}</th>{configs.map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead>

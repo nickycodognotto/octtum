@@ -5,6 +5,7 @@ import { api } from './api.ts'
 import { OrderGraph } from './Graph.tsx'
 import { plural, say, t } from './i18n.ts'
 import { ModelPicker } from './NewRun.tsx'
+import { Octopus } from './Octopus.tsx'
 import { Icon, Problem, State, useAction } from './parts.tsx'
 import { Checks } from './Start.tsx'
 import { describeActivity, inOrder, type Look } from './view.ts'
@@ -68,13 +69,13 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
   }
   return (
     <section className="chat" aria-label={t('conversation')}>
-      {entries.length === 0 && <div className="opening"><h2>{t(wanted ? 'openingDocuments' : 'openingIdea')}</h2><p>{t(wanted ? 'openingDocumentsText' : 'openingIdeaText')}</p></div>}
+      <div className="center"><Octopus size={entries.length ? 128 : 192} busy={Boolean(working)} />{entries.length === 0 && <h2>{t(wanted ? 'openingDocuments' : 'openingIdea')}</h2>}</div>
       <ol className="messages" aria-live="polite">{entries.map((e, i) => <li key={i} className={e.who}>
         <strong>{e.who === 'you' ? t('you') : e.who === 'architect' ? t('architect') : 'Octtum'}</strong>
         {e.approved ? <p>{t('approvedText', { folder: e.approved })} <a href={`#/new?folder=${encodeURIComponent(e.approved)}&step=2`}>{t('goToRun')}</a></p> : e.text && <p>{e.who === 'octtum' ? say(e.text) : e.text}</p>}
         {e.documents?.map((d) => <code key={d}>{d}</code>)}
       </li>)}</ol>
-      {working === 'thinking' && <div className="row between" role="status"><span className="dim">{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span><button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button></div>}
+      {working === 'thinking' && <div className="thinking" role="status"><Octopus size={64} busy /><span className="dim">{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span><button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button></div>}
       {view.unanswered && <div className="notice warn"><p>{t('unanswered')}</p><button type="button" disabled={busy} onClick={() => void act('again')}>{t('tryAgain')}</button></div>}
       {!working && last?.suggestion && <button type="button" className="suggestion" disabled={busy} onClick={() => void send(last.suggestion!)}><span className="dim">{t('useSuggestion')}</span> {last.suggestion}</button>}
       <div ref={end} />

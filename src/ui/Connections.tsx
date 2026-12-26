@@ -16,7 +16,6 @@ export function Connections() {
   return (
     <section>
       <h2>{t('connections')}</h2>
-      <p>{t('connectionsText')}</p>
       {!value.canSave && <p className="notice warn">{t('cannotSaveKeys')}</p>}
       <ul className="connections">{value.list.map((c) => <Row key={c.id} item={c} editing={editing === c.id} edit={(on) => setEditing(on ? c.id : undefined)} done={done} />)}</ul>
       {editing === '' ? <Form done={done} cancel={() => setEditing(undefined)} /> : <button type="button" onClick={() => setEditing('')}>{t('addService')}</button>}
@@ -68,8 +67,8 @@ function Form({ item, done, cancel }: { item?: ConnectionInfo; done: () => void;
     <form onSubmit={submit}>
       <div className="fields">
         {!item && <label>{t('serviceName')}<input type="text" required autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>}
-        {!item?.needsKey && <label>{t('address')}<input type="url" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://example.com/v1" spellCheck={false} /><span className="help">{t('addressHelp')}</span></label>}
-        <label>{t(item?.needsKey ? 'key' : 'keyOptional')}<input type="password" required={item?.needsKey} autoFocus={Boolean(item)} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} /><span className="help">{t('keyHelp')}</span></label>
+        {!item?.needsKey && <label>{t('address')}<input type="url" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://example.com/v1" spellCheck={false} /></label>}
+        <label>{t(item?.needsKey ? 'key' : 'keyOptional')}<input type="password" required={item?.needsKey} autoFocus={Boolean(item)} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} /></label>
       </div>
       {save.error && <Problem error={save.error} />}
       <div className="row"><button type="submit" className="primary" disabled={save.busy}>{t(save.busy ? 'testing' : 'testAndSave')}</button><button type="button" onClick={cancel}>{t('cancelEdit')}</button></div>
