@@ -1,6 +1,8 @@
 # Architecture (draft)
 
-Status: draft. Nothing is implemented yet. Open questions are listed under "A decidir".
+> Outdated: describes the original design. Current scope is ADR-012; the runner is in `specs/001-spec-runner/`.
+
+Status: draft. Open questions are listed under "A decidir".
 
 ```
 UI (React Flow) <-> WebSocket <-> Server <-> Scheduler -> Agent runner (claude)
