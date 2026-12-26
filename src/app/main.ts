@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, powerSaveBlocker, protocol, session as webSession, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, session as webSession, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Engine } from '../core/engine.ts'
 import type { LoggedEvent } from '../core/log.ts'
 import { answer, failure, follow, type Push, type Reply } from '../server/service.ts'
 import { Session, UserError } from '../server/session.ts'
+import { useConnections } from '../core/services.ts'
+import { Connections } from './connections.ts'
 import { findPrograms, writeNode } from './places.ts'
 import { SettingsFile, type AppInfo } from './settings.ts'
 import { texts } from './texts.ts'
@@ -19,6 +21,13 @@ app.setAppUserModelId('io.github.nickycodognotto.octtum')
 protocol.registerSchemesAsPrivileged([{ scheme: 'octtum', privileges: { standard: true, secure: true } }])
 
 const settings = new SettingsFile(join(app.getPath('userData'), 'settings.json'))
+// On Linux without a keyring, Electron only disguises the text. That does not count as safe.
+const connections = new Connections(join(app.getPath('userData'), 'connections.json'), {
+  safe: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+  lock: (text) => safeStorage.encryptString(text),
+  unlock: (data) => safeStorage.decryptString(data),
+})
+useConnections(connections.read)
 const session = new Session()
 let window: BrowserWindow | undefined
 let quitting = false
@@ -44,6 +53,7 @@ else {
 async function start() {
   const bin = join(app.getPath('userData'), 'bin')
   writeNode(bin)
+  if (app.isPackaged) process.env.OCTTUM_OPENCODE = join(process.resourcesPath, 'opencode', process.platform === 'win32' ? 'opencode.exe' : 'opencode')
   const ready = findPrograms(bin).then((path) => { process.env.PATH = path })
   session.sampleSource = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'samples', 'text-tools')
   session.usualConcurrency = settings.value.concurrency
@@ -130,6 +140,15 @@ async function handle(path: string, body: any): Promise<Reply> {
       return { status: 200, value: info() }
     }
     if (path === 'POST /api/app/choose') return { status: 200, value: { opened: await choose() } }
+    if (path === 'GET /api/app/connections') return { status: 200, value: connections.info() }
+    if (path === 'POST /api/app/connections/save') {
+      await connections.save(body)
+      return { status: 200, value: connections.info() }
+    }
+    if (path === 'POST /api/app/connections/remove') {
+      connections.remove(String(body.id))
+      return { status: 200, value: connections.info() }
+    }
   } catch (error) { return failure(error) }
   const reply = await answer(session, path, body)
   if (reply.status === 200 && (path === 'POST /api/project' || path === 'POST /api/sample')) settings.opened(session.folder)

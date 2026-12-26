@@ -5,6 +5,7 @@ import { basename, join, relative, resolve } from 'node:path'
 import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
+import { connected } from '../core/services.ts'
 import { git, hasGit, isDirty, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
@@ -36,6 +37,8 @@ export type Status = {
   dirty: boolean
   commits: boolean
   claude?: string
+  /** AI services with a key or an address, besides the login of Claude Code. */
+  services: { id: string; name: string }[]
   config?: { concurrency: number; model?: string; reviewer?: string; problems: string[] }
   folders: { path: string; tasks: number }[]
   experiments: string[]
@@ -99,7 +102,7 @@ export class Session {
     const git = this.repo !== undefined || (await hasGit())
     const repo = (this.repo ??= git && folder ? await repoRoot(folder) : undefined)
     const status: Status = {
-      platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(),
+      platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(), services: connected(),
       folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realpathSync(this.sampleFolder) === repo,
     }
     if (!repo) return status

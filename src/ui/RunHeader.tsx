@@ -1,7 +1,7 @@
 import type { Phase } from './view.ts'
 import type { RunState } from '../core/state.ts'
 import { act } from './api.ts'
-import { locale, t } from './i18n.ts'
+import { locale, say, t } from './i18n.ts'
 import { Confirm, Copy, Problem, State, useAction } from './parts.tsx'
 import { PHASE, runDate } from './view.ts'
 import type { RunView } from './store.ts'
@@ -26,7 +26,7 @@ export function RunHeader({ view, phase, recording, primary }: { view: RunView; 
         </div>}
       </div>
       {error && <Problem error={error} />}
-      {phase === 'paused' && <p>{t(limit ? 'pausedLimit' : 'pausedByYou')} {state.until && !recording && t('pausedUntil', { time: new Date(state.until).toLocaleTimeString(locale(), { timeStyle: 'short' }) })}</p>}
+      {phase === 'paused' && <p>{limit ? t('pausedLimit') : !state.reason || state.reason === 'paused by you' ? t('pausedByYou') : <><strong>{say(state.reason)}.</strong> {t('pausedService')}</>} {state.until && !recording && t('pausedUntil', { time: new Date(state.until).toLocaleTimeString(locale(), { timeStyle: 'short' }) })}</p>}
       {phase === 'interrupted' && <p>{t('interruptedText')}</p>}
       {!recording && view.control === 'terminal' && <p>{t('terminalOnly')} <Copy text={`octtum resume ${state.id}`} /></p>}
     </header>

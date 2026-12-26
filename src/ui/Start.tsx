@@ -16,9 +16,10 @@ const CLAUDE_INSTALL = { win32: 'irm https://claude.ai/install.ps1 | iex', other
 export function Checks({ status, all, tools = false }: { status: Status; all: boolean; tools?: boolean }) {
   const rows: { look: Look; title: string; fix?: React.ReactNode }[] = []
   const claude = status.claude
+  const missing = status.services.length ? WARN : BAD
   if (!claude) rows.push({ look: GOOD, title: t('claudeOk') })
-  else if (/not logged in/.test(claude)) rows.push({ look: BAD, title: t('claudeOut'), fix: <>{t('claudeOutFix')} <Copy text="claude auth login" /></> })
-  else rows.push({ look: BAD, title: t('claudeMissing'), fix: <>{t('claudeMissingFix')} <Copy text={status.platform === 'win32' ? CLAUDE_INSTALL.win32 : CLAUDE_INSTALL.other} /> <Out to="https://claude.com/claude-code">claude.com/claude-code</Out></> })
+  else if (/not logged in/.test(claude)) rows.push({ look: missing, title: t('claudeOut'), fix: <>{t('claudeOutFix')} <Copy text="claude auth login" /></> })
+  else rows.push({ look: missing, title: t('claudeMissing'), fix: <>{t('claudeMissingFix')} <Copy text={status.platform === 'win32' ? CLAUDE_INSTALL.win32 : CLAUDE_INSTALL.other} /> <Out to="https://claude.com/claude-code">claude.com/claude-code</Out></> })
   if (!status.git) rows.push({ look: BAD, title: t('noGit'), fix: status.platform === 'darwin' ? <>{t('noGitMac')} <Copy text="xcode-select --install" /></> : status.platform === 'win32' ? <>{t('noGitWindows')} <Out to="https://git-scm.com/downloads/win">git-scm.com</Out></> : <>{t('noGitLinux')} <Copy text="sudo apt install git" /></> })
   else if (tools) rows.push({ look: GOOD, title: t('gitInstalled') })
   if (tools || !status.git) { /* the project cannot be checked */ }
@@ -29,12 +30,13 @@ export function Checks({ status, all, tools = false }: { status: Status; all: bo
     if (status.dirty) rows.push({ look: WARN, title: t('dirty'), fix: t('dirtyFix') })
     if (status.config?.problems.length) rows.push({ look: BAD, title: t('configBad'), fix: <ul>{status.config.problems.map((p) => <li key={p}>{say(p)}</li>)}</ul> })
   }
+  if (tools || all) for (const s of status.services) rows.push({ look: GOOD, title: t('serviceOk', { name: s.name }) })
   const shown = all ? rows : rows.filter((r) => r.look !== GOOD)
   if (!shown.length) return null
   return <ul className="checks">{shown.map(({ look, title, fix }) => <li key={title}><svg className={`icon ${look.tone}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d={look === GOOD ? 'M3 8.5l3.2 3.2L13 4.8' : look === BAD ? 'M4 4l8 8M12 4l-8 8' : 'M8 3v6M8 11.6v1.4'} /></svg><div><strong>{title}</strong>{fix && <div className="dim">{fix}</div>}</div></li>)}</ul>
 }
 
-export const canRun = (s: Status) => Boolean(s.repo && s.commits && !s.claude && !s.config?.problems.length)
+export const canRun = (s: Status) => Boolean(s.repo && s.commits && (!s.claude || s.services.length) && !s.config?.problems.length)
 
 export function Start({ status, reload }: { status: Status; reload: () => void }) {
   const sample = useAction()

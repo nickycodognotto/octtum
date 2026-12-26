@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { before, test, type TestContext } from 'node:test'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 import { findPrograms } from '../src/app/places.ts'
 import { audit } from './browser.ts'
+import { fakeService } from './fake-service.ts'
 import { project, until } from './helpers.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -29,7 +30,7 @@ function environment(p: ReturnType<typeof project>, extra: Record<string, string
 
 async function open(t: TestContext, specs: Parameters<typeof project>[1], extra: Record<string, string> = {}) {
   const p = project(t, specs)
-  const app = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR'], env: environment(p, extra), timeout: 20_000 })
+  const app = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR', '--use-mock-keychain'], env: environment(p, extra), timeout: 20_000 })
   let closed = false
   app.on('close', () => { closed = true })
   t.after(async () => { if (!closed) { await stub(app, 1).catch(() => {}); await app.close().catch(() => {}) } })
@@ -133,7 +134,7 @@ test('leaving during a run asks first, and never leaves an agent behind', LIMIT,
   await until(() => !alive(agent))
 
   // The same run continues when the app opens again.
-  const again = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR'], env: environment(s), timeout: 20_000 })
+  const again = await _electron.launch({ executablePath: program, args: [...args, '--lang=pt-BR', '--use-mock-keychain'], env: environment(s), timeout: 20_000 })
   t.after(() => again.close().catch(() => {}))
   const page = await again.firstWindow()
   page.setDefaultTimeout(10_000)
@@ -142,6 +143,40 @@ test('leaving during a run asks first, and never leaves an agent behind', LIMIT,
   await page.getByRole('button', { name: 'Continuar', exact: true }).or(page.getByRole('button', { name: 'Retomar' })).first().click()
   await until(() => s.calls('a').length === 2)
   await page.getByText('Passou', { exact: true }).or(page.getByText(/passou/i)).first().waitFor({ timeout: 15_000 })
+})
+
+test('another AI is connected with a key, does a task, and the key stays out of the page and the files', LIMIT, async (t) => {
+  const key = 'sk-planted-0123456789'
+  const s = await open(t, { a: {} })
+  const service = await fakeService(t, [{ tool: 'write', args: { filePath: 'a.txt', content: 'x' } }, { text: 'ok' }])
+  await s.page.getByRole('link', { name: 'Ajustes' }).click()
+  await s.page.getByRole('button', { name: 'Adicionar outro serviço' }).click()
+  await s.page.getByLabel('Nome').fill('Minha IA')
+  await s.page.getByLabel('Endereço').fill(service.address)
+  await s.page.getByLabel('Chave').fill(key)
+  if (process.env.OCTTUM_SHOTS) await s.page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'form.png'), fullPage: true })
+  await s.page.getByRole('button', { name: 'Testar e salvar' }).click()
+  await s.page.getByRole('button', { name: 'Testar: Minha IA' }).click()
+  await s.page.getByText('Funciona: 2 modelos').waitFor()
+  assert.ok(!(await s.page.content()).includes(key))
+  if (process.env.OCTTUM_SHOTS) await s.page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'connections.png'), fullPage: true })
+
+  await s.page.getByRole('link', { name: 'Projetos' }).click()
+  await stub(s.app, 1, s.repo)
+  await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
+  await s.page.getByRole('link', { name: 'Nova rodada' }).click()
+  await s.page.getByRole('radio', { name: /tasks/ }).click()
+  await s.page.getByRole('button', { name: 'Continuar' }).click()
+  await s.page.getByLabel('Modelo que faz o trabalho').selectOption('minha-ia/')
+  await s.page.getByLabel('Modelo em Minha IA').fill('coder-small')
+  if (process.env.OCTTUM_SHOTS) await s.page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'model.png'), fullPage: true })
+  await s.page.getByRole('button', { name: 'Continuar' }).click()
+  await s.page.getByRole('button', { name: /^Começar/ }).click()
+  await s.page.getByText('A tarefa passou').or(s.page.getByText(/tarefas? pass(ou|aram)/)).first().waitFor({ timeout: 30_000 })
+  assert.deepEqual(new Set(service.seen.filter((r) => r.path.endsWith('completions')).map((r) => r.body.model)), new Set(['coder-small']))
+  const found = [join(s.repo, '.octtum'), join(s.repo, '..', 'data')].flatMap((folder) => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)))
+  assert.deepEqual(found.filter((f) => { try { return readFileSync(f).includes(key) } catch { return false } }), [])
+  assert.deepEqual(s.problems, [])
 })
 
 test('the system is told when a run needs a person and when it ends', LIMIT, async (t) => {

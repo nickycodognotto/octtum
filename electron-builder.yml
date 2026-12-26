@@ -13,9 +13,13 @@ extraResources:
   - from: samples
     to: samples
   - LICENSE
+  - from: node_modules/opencode-ai/LICENSE
+    to: opencode/LICENSE
 npmRebuild: false
 publish: null
+# The engine for every AI besides Claude, one build per system.
 mac:
+  extraResources: [{ from: 'node_modules/opencode-darwin-${arch}/bin', to: opencode }]
   icon: assets/icon/octtum.icns
   category: public.app-category.developer-tools
   # No paid certificate yet: signed only for this computer's own checks, so macOS warns on the first opening.
@@ -25,6 +29,7 @@ mac:
     - target: dmg
       arch: [arm64, x64]
 win:
+  extraResources: [{ from: 'node_modules/opencode-windows-${arch}/bin', to: opencode }]
   icon: assets/icon/octtum.ico
   target:
     - target: nsis
@@ -33,6 +38,7 @@ nsis:
   oneClick: true
   perMachine: false
 linux:
+  extraResources: [{ from: 'node_modules/opencode-linux-${arch}/bin', to: opencode }]
   icon: assets/icon/octtum.png
   category: Development
   synopsis: Several AI agents work on your code, and Octtum checks each result

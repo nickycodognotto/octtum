@@ -40,7 +40,7 @@ button:disabled { opacity: 0.55; cursor: default; }
 .small { min-height: 26px; padding: 2px 8px; font-size: 12.5px; }
 label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; }
 label .help { font-weight: 400; }
-input[type='text'], input[type='number'], select, textarea { width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); color: var(--text); font: 14px/1.4 inherit; font-family: inherit; }
+input:not([type='radio'], [type='checkbox']), select, textarea { width: 100%; min-height: 34px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 4px; background: var(--bg); color: var(--text); font: 14px/1.4 inherit; font-family: inherit; }
 input[type='radio'], input[type='checkbox'] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--busy); }
 ::placeholder { color: var(--dim); opacity: 1; }
 fieldset { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
@@ -83,11 +83,20 @@ dialog::backdrop { background: rgb(0 0 0 / 0.65); }
 .checks li { display: flex; gap: 10px; padding: 6px 0; }
 .checks .icon { margin-top: 4px; }
 .checks strong { font-weight: 500; }
+.connections { max-width: 860px; border-top: 1px solid var(--line); }
+.connections > li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.connections > li > .row { align-items: flex-start; }
+.connections strong { line-height: 1.5; }
+.connections .state { margin-left: 14px; font-weight: 400; vertical-align: baseline; }
+.connections ~ .help, .checks + button + p, .checks + button { margin-top: 12px; }
+.connections form { margin-top: 14px; }
+.connections + button, .connections + form { margin-top: 14px; }
+.under { margin-top: 12px; }
 .runs li { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(170px, 1.2fr); gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .steps { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 10px 0 24px; padding-bottom: 12px; border-bottom: 1px solid var(--line); color: var(--dim); }
 .steps [aria-current] { color: var(--text); font-weight: 600; }
 .plan li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.page > section li:not(.checks li, .runs li, .plan li, .story li, .needs li) { margin-bottom: 4px; }
+.page > section li:not(.checks li, .runs li, .plan li, .story li, .needs li, .connections li) { margin-bottom: 4px; }
 .stick { position: sticky; bottom: 0; margin-top: 16px; padding: 14px 0; border-top: 1px solid var(--line); background: var(--bg); }
 .copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 

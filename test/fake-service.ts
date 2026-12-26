@@ -18,6 +18,10 @@ export async function fakeService(t: TestContext, plan: Turn[]) {
       response.writeHead(service.refuse.status, { 'content-type': 'application/json' })
       return response.end(JSON.stringify({ error: { message: service.refuse.message } }))
     }
+    if (request.url === '/v1/models') {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      return response.end(JSON.stringify({ data: [{ id: 'coder-small' }, { id: 'coder-large' }, { id: 'text-embedding-1' }] }))
+    }
     const turn = plan.shift() ?? { text: 'done' }
     response.writeHead(200, { 'content-type': 'text/event-stream' })
     const send = (choices: unknown[], usage?: unknown) => response.write(`data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices, usage })}\n\n`)

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Plan, Setup, StartRequest, Status } from '../server/session.ts'
 import { api } from './api.ts'
-import { plural, t, type Key } from './i18n.ts'
+import { plural, say, t, type Key } from './i18n.ts'
 import { Problem, useAction, useLoad } from './parts.tsx'
 import { canRun, Checks } from './Start.tsx'
 import { inOrder } from './view.ts'
@@ -16,13 +16,38 @@ acceptance:
 ---
 After 5 wrong passwords, refuse new logins for 15 minutes.`
 
-function Model({ label, help, value, none, onChange }: { label: string; help?: string; value: string; none?: boolean; onChange: (v: string) => void }) {
-  const known = MODELS.some(([id]) => id === value) || (none && value === 'default')
+type Services = Status['services']
+const serviceOf = (value: string, services: Services) => services.find((s) => value.startsWith(`${s.id}/`))
+
+function Model({ label, help, value, none, services, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; onChange: (v: string) => void }) {
+  const service = serviceOf(value, services)
+  const known = service || MODELS.some(([id]) => id === value) || (none && value === 'default')
+  return (
+    <div>
+      <ModelSelect {...{ label, help, none, services, onChange, known }} value={service ? `${service.id}/` : value} />
+      {service && <ModelName key={service.id} service={service} value={value.slice(service.id.length + 1)} onChange={(name) => onChange(`${service.id}/${name}`)} />}
+    </div>
+  )
+}
+/** Suggests what the service has, and accepts any name. */
+function ModelName({ service, value, onChange }: { service: Services[number]; value: string; onChange: (v: string) => void }) {
+  const { value: models, error } = useLoad(() => api<string[]>('/api/models', { service: service.id }), service.id)
+  const id = useId()
+  return (
+    <label className="under">{t('modelAt', { name: service.name })}
+      <input type="text" required value={value} list={id} onChange={(e) => onChange(e.target.value.trim())} spellCheck={false} autoComplete="off" />
+      <datalist id={id}>{models?.map((m) => <option key={m} value={m} />)}</datalist>
+      <span className="help">{error ? say(error.message) : t(models ? 'modelAtHelp' : 'loading')}</span>
+    </label>
+  )
+}
+function ModelSelect({ label, help, value, none, services, known, onChange }: { label: string; help?: string; value: string; none?: boolean; services: Services; known: unknown; onChange: (v: string) => void }) {
   return (
     <label>{label}
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {none && <option value="">{t('noReviewer')}</option>}
         {MODELS.map(([id, text]) => <option key={id} value={none && !id ? 'default' : id}>{t(text)}</option>)}
+        {services.length > 0 && <optgroup label={t('otherServices')}>{services.map((s) => <option key={s.id} value={`${s.id}/`}>{s.name}</option>)}</optgroup>}
         {!known && <option value={value}>{value}</option>}
       </select>
       {help && <span className="help">{help}</span>}
@@ -85,8 +110,8 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
       {step === 2 && (
         <form onSubmit={(e) => { e.preventDefault(); go(3) }}>
           {!compare && <div className="fields">
-            <Model label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
-            <Model label={t('reviewer')} help={t('reviewerHelp')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
+            <Model services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
+            <Model services={status.services} label={t('reviewer')} help={t('reviewerHelp')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
           </div>}
           {compare && <>
             <h3>{t('setups')}</h3>
@@ -96,8 +121,8 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
               return <fieldset key={i} className="fields setup">
                 <legend>{t('setupN', { n: i + 1 })}</legend>
                 <label>{t('setupName')}<input type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title={t('setupNameHelp')} value={s.name} onChange={(e) => change({ name: e.target.value })} /><span className="help">{t('setupNameHelp')}</span></label>
-                <Model label={t('devModel')} value={s.model ?? ''} onChange={(model) => change({ model })} />
-                <Model label={t('reviewer')} none value={s.reviewer ?? ''} onChange={(reviewer) => change({ reviewer })} />
+                <Model services={status.services} label={t('devModel')} value={s.model ?? ''} onChange={(model) => change({ model })} />
+                <Model services={status.services} label={t('reviewer')} none value={s.reviewer ?? ''} onChange={(reviewer) => change({ reviewer })} />
                 {setups.length > 2 && <button type="button" onClick={() => setSetups(setups.filter((_, j) => j !== i))}>{t('removeSetup', { name: s.name ?? '' })}</button>}
               </fieldset>
             })}
@@ -126,7 +151,7 @@ function Review({ request, back, status }: { request: StartRequest; back: () => 
   })
   if (error) return <><Problem error={error} retry={reload} /><button type="button" onClick={back}>{t('back')}</button></>
   if (!plan) return <p role="status">{t('loading')}</p>
-  const model = (m?: string) => (m && m !== 'default' ? m[0]!.toUpperCase() + m.slice(1) : t('defaultModel'))
+  const model = (m?: string) => (m && m !== 'default' ? (m.includes('/') ? m : m[0]!.toUpperCase() + m.slice(1)) : t('defaultModel'))
   return (
     <>
       <section>

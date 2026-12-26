@@ -4,6 +4,7 @@ import type { Status } from '../server/session.ts'
 import { api } from './api.ts'
 import { setLang, t, useLang, type Lang } from './i18n.ts'
 import { Problem, useAction, useLoad } from './parts.tsx'
+import { Connections } from './Connections.tsx'
 import { Checks } from './Start.tsx'
 
 export function SettingsPage({ status, reload }: { status: Status; reload: () => void }) {
@@ -27,6 +28,7 @@ export function SettingsPage({ status, reload }: { status: Status; reload: () =>
         <label>{t('atOnce')}<input type="number" min={1} max={10} step={1} value={(atOnce ?? app.concurrency) || ''} onChange={(e) => change(Number(e.target.value))} /><span className="help">{t('atOnceSetting')}</span></label>
       </div>
       {save.error && <Problem error={save.error} />}
+      <Connections />
       <section>
         <h2>{t('programs')}</h2>
         <Checks status={status} all tools />

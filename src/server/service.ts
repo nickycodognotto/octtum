@@ -1,6 +1,7 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LoggedEvent } from '../core/log.ts'
+import { modelsAt } from '../core/services.ts'
 import { ValidationError } from '../core/tasks.ts'
 import { buildReport } from './recording.ts'
 import { RUN_ID, UserError, type Control, type Session } from './session.ts'
@@ -28,6 +29,7 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (path === 'POST /api/project') { await session.open(String(body.folder ?? '')); return }
   if (path === 'POST /api/sample') return session.openSample()
   if (path === 'POST /api/plan') return session.plan(body)
+  if (path === 'POST /api/models') return modelsAt(String(body.service)).catch((error: Error) => { throw new UserError(error.message) })
   if (path === 'POST /api/runs') return { run: await session.start(body) }
   const [, method, run = '', kind, task] = /^(GET|POST) \/api\/runs\/([\d-]+)\/(\w+)(?:\/([a-z0-9-]+))?$/.exec(path) ?? []
   if (method && !RUN_ID.test(run)) throw new UserError('This run does not exist in this project.')
