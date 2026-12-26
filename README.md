@@ -5,7 +5,7 @@
 Runs a folder of task specs with parallel Claude Code agents, and calls a task done only when its acceptance
 commands pass.
 
-> Status: the runner (001), the harness comparison (002) and the interface (004) work. The public experiment (003)
+> Status: the runner (001), the harness comparison (002), the interface (004) and the desktop app (005, tested only on macOS) work. The public experiment (003)
 > is not published yet. See `specs/`.
 
 ## How it works
@@ -14,7 +14,11 @@ commands pass.
 3. Octtum runs the commands itself. A failure goes back to the agent, up to 2 times; then it needs you.
 4. You review the branches. Octtum never merges or pushes.
 
-## Use
+## The app
+Octtum has its own window, for macOS, Windows and Linux. There is no public download yet: see `docs/INSTALL.md`.
+From this folder: `npm install && npm run app`.
+
+## Use from the terminal
 Needs Node 24.8+, git and a logged-in Claude Code. No API key.
 
 ```sh
@@ -74,12 +78,14 @@ told that they are being compared.
 install and no quota used. What agents wrote, code changes, paths, names and secrets are left out. It only writes
 files; publishing them is up to you, after reading them.
 
-**Safety.** The interface only answers this computer, through the link that `octtum ui` prints. Agents and acceptance commands run with your user's permissions. Run only task files you trust.
+**Safety.** The app opens no network port, and `octtum ui` only answers this computer, through the link that it prints. Agents and acceptance commands run with your user's permissions. Run only task files you trust.
 Your global CLAUDE.md, hooks and MCP servers are not loaded into the agents.
 
 ## Development
 `npm test` uses a fake Claude Code and spends no quota; the interface tests need Google Chrome.
 `npm run typecheck` checks types. `octtum ui` bundles `src/ui` when it starts: restart it to see a change.
+`npm run app` opens the app, `npm run pack` packages it and `npm run dist` makes the installers for your system.
+`OCTTUM_APP=<program> node --test test/app.test.ts` tests a packaged app.
 
 ## License
 MIT. See `LICENSE`.

@@ -1,9 +1,10 @@
 # Architecture
 
 ```
-browser (src/ui) <-- WebSocket, HTTP --> server (src/server) --> engine (src/core) --> claude -p, one worktree each
-      |                                        |                      |
-      +--- same reducer (core/state.ts) ---    reads  <--- events.jsonl (append-only)
+window (src/ui) <-- Electron channel --> app (src/app) ----+
+                                                          +--> service (src/server) --> engine (src/core) --> claude -p, one worktree each
+browser (src/ui) <-- WebSocket, HTTP --> local server ----+          |                       |
+      +--- same reducer (core/state.ts)                             reads <--- events.jsonl (append-only)
 ```
 
 - **Event log** (`core/log.ts`, ADR-016): `.octtum/runs/<run>/events.jsonl` is the only source of truth.
@@ -11,7 +12,10 @@ browser (src/ui) <-- WebSocket, HTTP --> server (src/server) --> engine (src/cor
 - **Engine** (`core/engine.ts`): dependency order, concurrency, attempts, reviewer, checks, usage limits, sleep.
 - **Agent** (`core/claude.ts`, ADR-013, 018): starts `claude -p` in a clean setup and translates stream-json.
 - **Comparison** (`core/tasks.ts`, `core/report.ts`): tasks x setups x repetitions, hidden tests, report.
-- **Server** (`server/`, ADR-020): follows log files, so it shows runs of a terminal too. It controls only the runs it
+- **App** (`app/`, ADR-024, 027, 028, 030): window, menu, notifications, recent projects, leaving during a run. `preload.ts` is the
+  only thing the page can reach. `build.ts` writes `dist/app`; `electron-builder.yml` makes the installers.
+- **Service** (`server/service.ts`, `session.ts`): what the interface can ask, whichever way it asks.
+- **Local server** (`server/server.ts`, ADR-020), for development only. The service follows log files, so it shows runs of a terminal too. It controls only the runs it
   started. `lock` in the run folder says which process owns a run.
 - **Interface** (`ui/`, ADR-019): `store.ts` has live runs and recordings behind one class; `view.ts` has every rule
   that turns state into plain words; the screens only draw.

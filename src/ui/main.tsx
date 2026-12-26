@@ -8,13 +8,15 @@ import './app.css'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Status } from '../server/session.ts'
-import { api } from './api.ts'
+import { api, desktop } from './api.ts'
 import { setLang, t, useLang } from './i18n.ts'
 import { Monitor } from './Monitor.tsx'
 import { NewRun } from './NewRun.tsx'
 import { Problem, useLoad } from './parts.tsx'
+import { Projects } from './Projects.tsx'
 import { ReplayBar } from './ReplayBar.tsx'
 import { ReportPage } from './ReportPage.tsx'
+import { SettingsPage } from './SettingsPage.tsx'
 import { Start } from './Start.tsx'
 import { LiveRun, Replay, useRun, type RunView } from './store.ts'
 import { TaskPage } from './TaskPage.tsx'
@@ -24,18 +26,20 @@ const useHash = () => useSyncExternalStore((l) => (addEventListener('hashchange'
 
 function Shell({ project, run, page, comparison, children, below }: { project?: string; run?: string; page: string; comparison?: boolean; children: ReactNode; below?: ReactNode }) {
   const lang = useLang()
+  const live = project !== undefined
   const tab = (href: string, id: string, text: string) => <a href={href} aria-current={page === id ? 'page' : undefined}>{text}</a>
   return (
     <>
       <header className="top">
         <span className="logo"><img src={mark} width="24" height="24" alt="" /><strong>Octtum</strong></span>
         <nav aria-label="Octtum">
-          {project !== undefined && tab('#/', 'start', t('start'))}
+          {live && desktop && tab('#/projects', 'projects', t('projects'))}
+          {live && (project || !desktop) && tab('#/', 'start', t('start'))}
           {run && tab(`#/run/${run}`, 'monitor', t('progress'))}
           {run && comparison && tab(`#/run/${run}/report`, 'report', t('report'))}
         </nav>
         {project && <span className="project">{project}</span>}
-        <button type="button" className="small lang" lang={lang === 'pt' ? 'en' : 'pt-BR'} onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}>{t('language')}</button>
+        {live && desktop ? <a className="end-link" href="#/settings" aria-current={page === 'settings' ? 'page' : undefined}>{t('settings')}</a> : <button type="button" className="small lang" lang={lang === 'pt' ? 'en' : 'pt-BR'} onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}>{t('language')}</button>}
       </header>
       {children}
       {below}
@@ -87,7 +91,9 @@ function Live({ run, path, project }: { run: string; path: string[]; project: st
 }
 
 function App() {
-  useLang()
+  const lang = useLang()
+  // Menus, questions and notifications of the system follow the language of the screens.
+  useEffect(() => { if (desktop) void api('/api/app/settings', { lang }).catch(() => {}) }, [lang])
   const [path = '', search] = useHash().slice(2).split('?')
   const [screen, run, ...rest] = path.split('/')
   // Start and New need fresh facts about the project; a run screen only needs its name.
@@ -96,11 +102,14 @@ function App() {
   useEffect(() => { if (status) setLast(status) }, [status])
   const known = status ?? last
   if (screen === 'run' && run) return <Live run={run} path={rest} project={known?.name ?? ''} />
-  const page = screen === 'new' ? 'new' : 'start'
+  const home = screen === 'projects' || (desktop && screen === '' && known && !known.folder)
+  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'new' ? 'new' : 'start'
   return (
     <Shell project={known?.name ?? ''} page={page}>
       {error ? <main className="page"><h1>{t('failedLoad')}</h1><Problem error={error} retry={reload} /></main>
         : !known ? <main className="page"><p role="status">{t('loading')}</p></main>
+        : home ? <Projects status={known} reload={reload} />
+        : screen === 'settings' && desktop ? <SettingsPage status={known} reload={reload} />
         : screen === 'new' ? <NewRun key={known.repo + (new URLSearchParams(search).get('kind') ?? '')} status={known} query={new URLSearchParams(search)} reload={reload} />
         : screen === '' ? <Start status={known} reload={reload} />
         : <main className="page"><h1>{t('notFound')}</h1><a className="button primary" href="#/">{t('start')}</a></main>}
@@ -114,4 +123,8 @@ function Recorded({ replay }: { replay: Replay }) {
 }
 
 const recording = window.OCTTUM_RECORDING
+desktop?.onGo((hash) => {
+  if (location.hash === hash) dispatchEvent(new HashChangeEvent('hashchange'))
+  location.hash = hash
+})
 createRoot(document.getElementById('root')!).render(recording ? <Recorded replay={new Replay(recording)} /> : <App />)

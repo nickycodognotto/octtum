@@ -132,3 +132,26 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
   another project that coordinates coding agents already uses that name.
 - Checked on 2026-12-26: free on npm, Homebrew and GitHub. `octtum.com` belongs to someone else. No trademark search yet.
 - Projects that used the old name need `.cadenza/` renamed to `.octtum/`. There is no automatic migration: nothing was released.
+
+## ADR-027 — One service, two doors
+- Date: 2026-12-26 · Status: Accepted (with spec 005)
+- Decision: `server/service.ts` answers every request of the interface. The app calls it through Electron's internal channel;
+  `octtum ui` calls it through the local server. The engine runs inside the app's main process.
+- Reason: one set of screens and rules, and the app opens no port (ADR-024).
+
+## ADR-028 — The app carries Node and finds programs again
+- Date: 2026-12-26 · Status: Accepted (with spec 005)
+- Decision: the app asks the login shell for its `PATH` and adds the usual install folders. A small `node` command that uses
+  the Node inside Electron goes last, so it only serves computers without Node.
+- Reason: programs opened from an icon do not get the terminal's `PATH`, and the sample's tests need Node.
+- Consequence: Electron's "run as Node" switch stays on.
+
+## ADR-029 — On Windows, project commands run in the bash that comes with git
+- Date: 2026-12-26 · Status: Accepted (with spec 005); not yet proven on Windows
+- Decision: setup and acceptance commands use Git for Windows' `bash`, or the system shell if it is not found.
+- Reason: git is required anyway, and the same task file then works on the three systems.
+
+## ADR-030 — Closing the window while agents work
+- Date: 2026-12-26 · Status: Accepted (with spec 005)
+- Decision: Octtum asks. "Keep working" hides the window on macOS and minimizes it elsewhere, where there is no Dock to
+  bring it back. "Pause and quit" stops the agents and leaves the run ready to continue. A shutdown of the system does not ask.

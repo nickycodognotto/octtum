@@ -1,0 +1,42 @@
+appId: io.github.nickycodognotto.octtum
+productName: Octtum
+copyright: Copyright (c) 2026 Octtum contributors
+artifactName: Octtum-${version}-${os}-${arch}.${ext}
+directories:
+  output: dist/installers
+# Everything is already bundled in dist/app, so no package goes along.
+files:
+  - dist/app/**
+  - package.json
+  - "!node_modules/**"
+extraResources:
+  - from: samples
+    to: samples
+  - LICENSE
+npmRebuild: false
+publish: null
+mac:
+  icon: assets/icon/octtum.icns
+  category: public.app-category.developer-tools
+  # No paid certificate yet: signed only for this computer's own checks, so macOS warns on the first opening.
+  identity: "-"
+  hardenedRuntime: false
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+win:
+  icon: assets/icon/octtum.ico
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
+linux:
+  icon: assets/icon/octtum.png
+  category: Development
+  synopsis: Several AI agents work on your code, and Octtum checks each result
+  maintainer: Octtum contributors
+  target: [AppImage, deb]
+
+electronLanguages: [en, pt_BR]

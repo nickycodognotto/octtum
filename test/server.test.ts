@@ -7,7 +7,8 @@ import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { reduce, type RunState } from '../src/core/state.ts'
 import { cleanEvents, readEvents } from '../src/server/recording.ts'
-import { startServer, type Push } from '../src/server/server.ts'
+import { startServer } from '../src/server/server.ts'
+import type { Push } from '../src/server/service.ts'
 import { project, until } from './helpers.ts'
 
 type Specs = Parameters<typeof project>[1]

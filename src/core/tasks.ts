@@ -142,13 +142,13 @@ export function loadTasks(folder: string): Task[] {
   return [...tasks.values()]
 }
 
-export function loadConfig(repo: string): Config {
+export function loadConfig(repo: string, usual = 3): Config {
   const file = join(repo, '.octtum', 'config.yaml')
   const problems: string[] = []
   const where = '.octtum/config.yaml'
   const raw = existsSync(file) ? readYaml(readFileSync(file, 'utf8'), where, problems) : {}
   unknownKeys(raw, ['concurrency', 'setup', 'base', 'protected', ...HARNESS_KEYS], where, problems)
-  const { concurrency = 3, protected: globs = [] } = raw
+  const { concurrency = usual, protected: globs = [] } = raw
   const harness = parseHarness(raw, repo, where, problems)
   if (!isPositive(concurrency) || !Number.isInteger(concurrency)) problems.push(`${where}: "concurrency" must be a whole number above 0`)
   if (!isTextList(globs)) problems.push(`${where}: "protected" must be a list of globs`)

@@ -37,19 +37,25 @@ export type AgentRequest = {
   onEvent: (event: AgentEvent) => void
 }
 
-const binary = () => process.env.OCTTUM_CLAUDE ?? 'claude'
+/** The program to start and what comes before its arguments. A script stands in for Claude Code in the tests. */
+function program(): [string, string[]] {
+  const other = process.env.OCTTUM_CLAUDE
+  return other?.endsWith('.mjs') ? [process.execPath, [other]] : [other ?? 'claude', []]
+}
 
 /** Uses the installed, logged-in Claude Code. An API key in the shell would silently bill the API instead. */
 function agentEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } as NodeJS.ProcessEnv
+  if (process.versions.electron && process.env.OCTTUM_CLAUDE) env.ELECTRON_RUN_AS_NODE = '1'
   for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID']) delete env[key]
   return env
 }
 
 export async function claudeProblem(cwd: string): Promise<string | undefined> {
   let stdout = ''
+  const [file, before] = program()
   try {
-    await exec(binary(), ['auth', 'status'], { cwd, env: agentEnv(), timeoutMs: 20_000, onStdout: (c) => { stdout += c } })
+    await exec(file, [...before, 'auth', 'status'], { cwd, env: agentEnv(), timeoutMs: 20_000, onStdout: (c) => { stdout += c } })
   } catch {
     return 'Claude Code was not found. Install it and make sure "claude" runs in this terminal.'
   }
@@ -120,7 +126,8 @@ export async function runAgent(request: AgentRequest): Promise<AgentResult> {
     }
   }
 
-  const run = await exec(binary(), claudeArgs(request), {
+  const [file, before] = program()
+  const run = await exec(file, [...before, ...claudeArgs(request)], {
     cwd: request.cwd, env: agentEnv(), input: request.prompt, timeoutMs: request.timeoutMs, signal: request.signal,
     onStdout: (chunk) => {
       appendFileSync(request.rawLog, chunk)

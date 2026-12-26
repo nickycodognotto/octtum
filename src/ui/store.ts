@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { reduce, type LoggedEvent, type RunState } from '../core/state.ts'
 import type { Recording } from '../server/recording.ts'
-import type { Push } from '../server/server.ts'
 import type { Control } from '../server/session.ts'
+import { follow } from './api.ts'
 
 declare global { interface Window { OCTTUM_RECORDING?: Recording } }
 
@@ -45,45 +45,23 @@ export function useRun(view: RunView) {
 
 export class LiveRun extends RunView {
   connected = true
-  private run: string
-  private socket?: WebSocket
-  private retry?: number
-  private closed = false
+  private stop: () => void
 
   constructor(run: string) {
     super()
-    this.run = run
-    this.connect()
-  }
-  now() { return Date.now() }
-
-  private connect() {
-    const socket = (this.socket = new WebSocket(`ws://${location.host}/live`))
-    socket.onopen = () => {
-      this.connected = true
-      socket.send(JSON.stringify({ run: this.run, from: this.events.length }))
-      this.changed()
-    }
-    socket.onmessage = ({ data }) => {
-      const message = JSON.parse(data) as Push
-      if (message.run !== this.run) return
+    this.stop = follow(run, () => this.events.length, (message) => {
+      if (message.run !== run) return
       if (message.type === 'control') this.control = message.control
       if (message.type === 'missing') this.missing = true
       if (message.type === 'events') for (const event of message.events.slice(this.events.length - message.from)) this.add(event)
       this.changed()
-    }
-    socket.onclose = () => {
-      if (this.closed) return
-      this.connected = false
-      this.retry = window.setTimeout(() => this.connect(), 1000)
+    }, (connected) => {
+      this.connected = connected
       this.changed()
-    }
+    })
   }
-  close() {
-    this.closed = true
-    clearTimeout(this.retry)
-    this.socket?.close()
-  }
+  now() { return Date.now() }
+  close() { this.stop() }
 }
 
 /** Longest wait shown between two events of a recording. */

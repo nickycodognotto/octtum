@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, matchesGlob } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, matchesGlob, resolve } from 'node:path'
 import { exec } from './exec.ts'
 
 export async function tryGit(cwd: string, ...args: string[]) {
@@ -16,7 +17,12 @@ export async function git(cwd: string, ...args: string[]): Promise<string> {
 
 export async function repoRoot(cwd: string): Promise<string | undefined> {
   const result = await tryGit(cwd, 'rev-parse', '--show-toplevel')
-  return result.ok ? result.stdout.trim() : undefined
+  return result.ok ? resolve(result.stdout.trim()) : undefined
+}
+
+/** On a Mac without the developer tools, "git" exists but only offers to install them. */
+export async function hasGit(): Promise<boolean> {
+  try { return (await tryGit(homedir(), '--version')).ok } catch { return false }
 }
 
 export const isDirty = async (cwd: string) => (await git(cwd, 'status', '--porcelain')) !== ''

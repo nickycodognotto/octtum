@@ -1,19 +1,11 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
-import type { LoggedEvent } from '../core/log.ts'
-import { ValidationError } from '../core/tasks.ts'
 import { bundle, page } from './bundle.ts'
-import { buildReport } from './recording.ts'
-import { RUN_ID, Session, UserError, type Control } from './session.ts'
+import { answer, failure, follow, type Push } from './service.ts'
+import { Session, UserError } from './session.ts'
 
-/** What the server pushes. `from` is the index of the first event, so that a page can tell a gap from a repeat. */
-export type Push = { type: 'events'; run: string; from: number; events: LoggedEvent[] } | { type: 'control'; run: string; control: Control } | { type: 'missing'; run: string }
-
-const POLL_MS = 200
 const HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store',
@@ -57,87 +49,30 @@ export async function startServer(options: { folder: string; port?: number }) {
       if (req.method === 'GET' && url.pathname === '/app.css') return void send(200, 'text/css', (await bundle()).css)
       if (req.method === 'POST' && (req.headers.origin === undefined || !req.headers['content-type']?.startsWith('application/json'))) return void json(403, { error: 'Requests must come from the Octtum page.' })
       const body = req.method === 'POST' ? await readJson(req) : {}
-      json(200, await route(`${req.method} ${url.pathname}`, body))
+      const { status, value } = await answer(session, `${req.method} ${url.pathname}`, body)
+      json(status, value)
     } catch (error) {
-      if (error instanceof ValidationError) return void json(422, { error: 'Fix these files first.', problems: error.problems })
-      if (error instanceof UserError) return void json(400, { error: error.message, problems: error.problems })
-      console.error(error)
-      json(500, { error: (error as Error).message })
+      const { status, value } = failure(error)
+      json(status, value)
     }
   }
-
-  async function route(path: string, body: any): Promise<unknown> {
-    if (path === 'GET /api/status') return session.status()
-    if (path === 'POST /api/project') { await session.open(String(body.folder ?? '')); return }
-    if (path === 'POST /api/sample') return session.openSample()
-    if (path === 'POST /api/plan') return session.plan(body)
-    if (path === 'POST /api/runs') return { run: await session.start(body) }
-    const [, method, run = '', kind, task] = /^(GET|POST) \/api\/runs\/([\d-]+)\/(\w+)(?:\/([a-z0-9-]+))?$/.exec(path) ?? []
-    if (method && !RUN_ID.test(run)) throw new UserError('This run does not exist in this project.')
-    if (method === 'GET' && kind === 'report') return buildReport(session.state(run), session.repo!)
-    if (method === 'GET' && kind === 'diff' && task) return { ...(await session.diff(run, task)), folder: session.worktree(run, task) }
-    if (method === 'POST' && kind === 'actions') return session.act(run, String(body.action), body)
-    throw new UserError('Not found.')
-  }
-
-  // --- live events: every run is followed through its log file, whoever writes it.
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 10_000 })
   server.on('upgrade', (req, socket, head) => {
     if (refusal(req) || req.headers.origin === undefined || req.url !== '/live') return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
-    sockets.handleUpgrade(req, socket, head, follow)
+    sockets.handleUpgrade(req, socket, head, live)
   })
 
-  function follow(ws: WebSocket) {
-    let run: string | undefined
-    let repo: string | undefined
-    let offset = 0
-    let index = 0
-    let skip = 0
-    let rest = Buffer.alloc(0)
-    let control: Control | undefined
-    const push = (message: Push) => ws.send(JSON.stringify(message))
-    const poll = () => {
-      if (!run || !repo || ws.readyState !== ws.OPEN || repo !== session.repo) return
-      const file = join(repo, '.octtum', 'runs', run, 'events.jsonl')
-      if (!existsSync(file)) {
-        push({ type: 'missing', run })
-        run = undefined
-        return
-      }
-      const size = statSync(file).size
-      if (size > offset) {
-        const chunk = Buffer.alloc(size - offset)
-        const fd = openSync(file, 'r')
-        try { readSync(fd, chunk, 0, chunk.length, offset) } finally { closeSync(fd) }
-        offset = size
-        rest = Buffer.concat([rest, chunk])
-        const end = rest.lastIndexOf(10) + 1
-        const events = rest.subarray(0, end).toString('utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as LoggedEvent)
-        rest = rest.subarray(end)
-        const fresh = events.slice(Math.max(0, skip - index))
-        const from = index + events.length - fresh.length
-        index += events.length
-        if (fresh.length) push({ type: 'events', run, from, events: fresh })
-      }
-      const now = session.control(run)
-      if (now !== control) push({ type: 'control', run, control: (control = now) })
-    }
-    const safely = () => { try { poll() } catch (error) { console.error(error); ws.close() } }
-    const timer = setInterval(safely, POLL_MS)
-    ws.on('close', () => clearInterval(timer)).on('error', () => ws.terminate())
+  function live(ws: WebSocket) {
+    let stop = () => {}
+    const push = (message: Push) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message)) }
+    ws.on('close', () => stop()).on('error', () => ws.terminate())
     ws.on('message', (data) => {
       let ask: { run?: unknown; from?: unknown }
       try { ask = JSON.parse(String(data)) } catch { return }
       if (typeof ask?.run !== 'string') return
-      if (!RUN_ID.test(ask.run)) return push({ type: 'missing', run: ask.run })
-      run = ask.run
-      repo = session.repo
-      offset = index = 0
-      skip = Number(ask.from) || 0
-      rest = Buffer.alloc(0)
-      control = undefined
-      safely()
+      stop()
+      stop = follow(session, ask.run, Number(ask.from) || 0, push)
     })
   }
 

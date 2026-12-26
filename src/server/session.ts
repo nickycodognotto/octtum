@@ -5,8 +5,8 @@ import { basename, join, relative, resolve } from 'node:path'
 import { claudeProblem } from '../core/claude.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
-import { git, isDirty, repoRoot, tryGit } from '../core/git.ts'
-import { lockOwner, type Comparison, type RunState } from '../core/log.ts'
+import { git, hasGit, isDirty, repoRoot, tryGit } from '../core/git.ts'
+import { lockOwner, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
 import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
 
 /** Who can act on a run: this interface, a terminal, or nobody because it is not running. */
@@ -26,6 +26,9 @@ export type Plan = {
   configs?: { name: string; model?: string; reviewer?: string }[]
 }
 export type Status = {
+  platform: NodeJS.Platform
+  /** False when git itself is missing from the computer. */
+  git: boolean
   repo?: string
   name: string
   folder: string
@@ -54,21 +57,29 @@ const SAMPLE = join(import.meta.dirname, '..', '..', 'samples', 'text-tools')
 export const RUN_ID = /^\d{14}(-\d+)?$/
 
 export class Session {
-  /** The folder Octtum was started in, or the one opened later. */
+  /** The folder Octtum was started in, or the one opened later. Empty while the app has no project open. */
   folder: string
   repo?: string
   sampleFolder = process.env.OCTTUM_SAMPLE_DIR ?? join(homedir(), 'octtum-sample')
+  sampleSource = SAMPLE
+  /** Agents at the same time, for projects that do not say. */
+  usualConcurrency = 3
+  keepAwake = keepAwake
+  onEvent?: (engine: Engine, event: LoggedEvent) => void
   private engines = new Map<string, Engine>()
+  private driving = new Set<Promise<void>>()
   private claude?: { at: number; problem?: string }
 
-  constructor(folder: string) { this.folder = folder }
+  constructor(folder = '') { this.folder = folder }
+
+  get busy() { return this.engines.size > 0 }
 
   async open(folder: string) {
     if (this.engines.size) throw new UserError('A run is in progress in this project. Stop it before opening another one.')
     const path = resolve(folder.replace(/^~(?=$|\/)/, homedir()))
     if (!existsSync(path) || !statSync(path).isDirectory()) throw new UserError(`Folder not found: ${path}`)
     this.folder = path
-    this.repo = await repoRoot(path)
+    this.repo = (await hasGit()) ? await repoRoot(path) : undefined
   }
 
   private get root(): string {
@@ -78,14 +89,17 @@ export class Session {
 
   private async claudeProblem(fresh = false) {
     if (fresh || !this.claude || Date.now() - this.claude.at > (this.claude.problem ? 3000 : 60_000))
-      this.claude = { at: Date.now(), problem: await claudeProblem(this.folder) }
+      this.claude = { at: Date.now(), problem: await claudeProblem(this.folder || homedir()) }
     return this.claude.problem
   }
 
   async status(): Promise<Status> {
-    const { repo, folder } = this
+    const { folder } = this
+    // A folder can become a repository, or git can be installed, while Octtum is open.
+    const git = this.repo !== undefined || (await hasGit())
+    const repo = (this.repo ??= git && folder ? await repoRoot(folder) : undefined)
     const status: Status = {
-      repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(),
+      platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(),
       folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realpathSync(this.sampleFolder) === repo,
     }
     if (!repo) return status
@@ -93,11 +107,11 @@ export class Session {
     status.branch = (await tryGit(repo, 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim() || undefined
     status.dirty = await isDirty(repo)
     try {
-      const { concurrency, harness } = loadConfig(repo)
+      const { concurrency, harness } = loadConfig(repo, this.usualConcurrency)
       status.config = { concurrency, model: harness.model, reviewer: harness.reviewer ? (harness.reviewer.model ?? 'default') : undefined, problems: [] }
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error
-      status.config = { concurrency: 3, problems: error.problems }
+      status.config = { concurrency: this.usualConcurrency, problems: error.problems }
     }
     this.scan(repo, '', 0, status)
     status.runs = this.runs()
@@ -150,7 +164,7 @@ export class Session {
       if (relative(repo, full).startsWith('..')) throw new UserError('Choose a folder inside this project.')
       return full
     }
-    const config = loadConfig(repo)
+    const config = loadConfig(repo, this.usualConcurrency)
     const harness = (s: Setup): Harness => ({ ...config.harness, model: s.model || undefined, reviewer: s.reviewer ? { model: s.reviewer === 'default' ? undefined : s.reviewer } : undefined })
     const wrap = (experiment: Experiment) => {
       const { name, question, repetitions, harnesses } = experiment
@@ -204,12 +218,15 @@ export class Session {
   private drive(engine: Engine) {
     const run = engine.log.run
     this.engines.set(run, engine)
-    const sleepAgain = keepAwake()
-    engine.start().catch((error: Error) => console.error(`Run ${run} stopped: ${error.message}`)).finally(() => {
+    const sleepAgain = this.keepAwake()
+    engine.log.onEvent = (event) => this.onEvent?.(engine, event)
+    const driving = engine.start().then(() => {}).catch((error: Error) => console.error(`Run ${run} stopped: ${error.message}`)).finally(() => {
       sleepAgain()
       engine.close()
       this.engines.delete(run)
+      this.driving.delete(driving)
     })
+    this.driving.add(driving)
   }
 
   // --- acting on a run
@@ -289,7 +306,8 @@ export class Session {
   async openSample() {
     const target = this.sampleFolder
     if (!existsSync(target)) {
-      cpSync(SAMPLE, target, { recursive: true })
+      if (!(await hasGit())) throw new UserError('Git is not installed.')
+      cpSync(this.sampleSource, target, { recursive: true })
       await git(target, 'init', '-q', '-b', 'main')
       await git(target, 'add', '-A')
       await git(target, '-c', 'user.name=Octtum', '-c', 'user.email=octtum@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Sample project')
@@ -297,7 +315,11 @@ export class Session {
     await this.open(target)
   }
 
-  async close() { await Promise.all([...this.engines.values()].map((e) => e.stop())) }
+  /** Stops the agents and leaves every run ready to be resumed. */
+  async close() {
+    await Promise.all([...this.engines.values()].map((e) => e.stop()))
+    await Promise.all(this.driving)
+  }
 }
 
 const whole = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max

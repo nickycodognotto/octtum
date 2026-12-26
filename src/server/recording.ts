@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { buildResults, redactor, sections, type Section } from '../core/report.ts'
 import { reduce, type LoggedEvent, type RunState } from '../core/state.ts'
 import type { Config, Harness, Task } from '../core/tasks.ts'
-import { bundle, page } from './bundle.ts'
 
 export type Recording = { run: string; events: LoggedEvent[]; report?: { en: Section[]; pt: Section[] } }
 
@@ -84,6 +83,8 @@ export async function exportRecording(repo: string, run: string, folder: string)
   const state = original.reduce<RunState | undefined>(reduce, undefined)
   if (!state) throw new Error(`Run ${run} has no events`)
   const recording: Recording = { run, events: cleanEvents(original, repo), report: buildReport(state, repo) }
+  // Loaded only here, so that the app does not carry the bundler.
+  const { bundle, page } = await import('./bundle.ts')
   const { js, css } = await bundle()
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'index.html'), page(true))

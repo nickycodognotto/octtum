@@ -24,6 +24,7 @@ const plan = found ? JSON.parse(readFileSync(found, 'utf8')) : [{ result: 'NO FI
 const step = plan[Math.min(n, plan.length - 1)]
 const mark = (what) => appendFileSync(join(dir, 'timeline'), `${what} ${task}\n`)
 mark('start')
+writeFileSync(join(dir, 'pid'), String(process.pid))
 const session_id = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : `session-${task}`
 const model = args.includes('--model') ? args[args.indexOf('--model') + 1] : '1'
 say({ type: 'system', subtype: 'init', session_id, model: `fake-${model}`, claude_code_version: '0' })

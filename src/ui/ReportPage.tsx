@@ -1,5 +1,5 @@
 import type { RunState } from '../core/state.ts'
-import { api, type Report } from './api.ts'
+import { api, desktop, type Report } from './api.ts'
 import { say, t, useLang } from './i18n.ts'
 import { Copy, Problem, useLoad } from './parts.tsx'
 import { runDate } from './view.ts'
@@ -27,7 +27,7 @@ export function ReportPage({ state, recorded, recording }: { state: RunState; re
           {s.failures?.map((f) => <details key={f.title}><summary>{f.title}</summary><p>{say(f.reason)}</p>{f.excerpt && <pre tabIndex={0}>{f.excerpt}</pre>}</details>)}
         </section>
       ))}
-      {!recording && <p>{t('reportFile')} <Copy text={`octtum report ${state.id} --out report`} /></p>}
+      {!recording && !desktop && <p>{t('reportFile')} <Copy text={`octtum report ${state.id} --out report`} /></p>}
     </main>
   )
 }

@@ -1,6 +1,6 @@
 # 005 - Desktop app
 
-Status: Approved (2026-12-26), not started · Depends on: 004
+Status: Approved (2026-12-26), implemented on macOS; see Progress · Depends on: 004
 
 ## Goal
 Someone downloads Octtum, installs it like any other program on macOS, Windows or Linux, opens it from an icon and
@@ -44,6 +44,13 @@ acceptance commands, which run in a different shell on Windows.
 3. An automated test opens the packaged app and runs the sample with the fake engine on the three systems.
 4. Quitting during a run never leaves agents running unnoticed, and the run can be resumed.
 5. Pages inside the window cannot reach Node or leave the app's own files, and the app listens on no network port.
+
+## Progress (2026-12-26)
+- macOS, Apple silicon: criteria 3, 4 and 5 proven by `test/app.test.ts` on the packaged app. The sample was also run in it with
+  the real Claude Code (4 of 4), opened by the system and not from a terminal. Criterion 1 still needs a clean machine.
+- Not proven yet: Windows, Linux and Intel Macs. The workflow in `.github/workflows/test.yml` runs after the first push.
+- Notifications are proven up to the call to the system. macOS may refuse them in an unsigned app; the Dock icon then bounces.
+- Missing: the Homebrew tap, which needs a published release.
 
 ## Out of scope
 Automatic updates, app stores, mobile.

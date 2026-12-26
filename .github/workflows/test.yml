@@ -1,0 +1,45 @@
+# Tests the code and the packaged app on the three systems. Started by hand, it also keeps the installers.
+# It never publishes: that is a manual step.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, app: dist/installers/mac-arm64/Octtum.app/Contents/MacOS/Octtum }
+          - { os: windows-latest, app: dist/installers/win-unpacked/Octtum.exe }
+          - { os: ubuntu-latest, app: dist/installers/linux-unpacked/octtum, screen: xvfb-run -a }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Tests
+        run: ${{ matrix.screen }} npm test
+      - name: Package
+        run: npm run pack
+      - name: The packaged app
+        run: OCTTUM_APP="$PWD/${{ matrix.app }}" ${{ matrix.screen }} node --test test/app.test.ts
+      - name: Installers
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run dist
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: octtum-${{ runner.os }}
+          path: |
+            dist/installers/*.dmg
+            dist/installers/*.exe
+            dist/installers/*.AppImage
+            dist/installers/*.deb

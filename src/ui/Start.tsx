@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { Status } from '../server/session.ts'
-import { api } from './api.ts'
+import { api, desktop } from './api.ts'
 import { say, t } from './i18n.ts'
 import { Copy, Problem, State, useAction } from './parts.tsx'
 import { doneCount, PHASE, phaseOf, runDate, type Look } from './view.ts'
@@ -9,13 +9,20 @@ const GOOD: Look = { label: 'passed', tone: 'good', icon: 'check' }
 const BAD: Look = { label: 'failed', tone: 'bad', icon: 'cross' }
 const WARN: Look = { label: 'stNeeds', tone: 'warn', icon: 'alert' }
 
-export function Checks({ status, all }: { status: Status; all: boolean }) {
+const Out = ({ to, children }: { to: string; children: string }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
+const CLAUDE_INSTALL = { win32: 'irm https://claude.ai/install.ps1 | iex', other: 'curl -fsSL https://claude.ai/install.sh | bash' }
+
+/** What a run needs. `tools` leaves out what depends on the project that is open. */
+export function Checks({ status, all, tools = false }: { status: Status; all: boolean; tools?: boolean }) {
   const rows: { look: Look; title: string; fix?: React.ReactNode }[] = []
   const claude = status.claude
   if (!claude) rows.push({ look: GOOD, title: t('claudeOk') })
   else if (/not logged in/.test(claude)) rows.push({ look: BAD, title: t('claudeOut'), fix: <>{t('claudeOutFix')} <Copy text="claude auth login" /></> })
-  else rows.push({ look: BAD, title: t('claudeMissing'), fix: <>{t('claudeMissingFix')} <span className="dim">{say(claude)}</span></> })
-  if (!status.repo) rows.push({ look: BAD, title: t('gitMissing'), fix: <>{t('gitMissingFix')} <Copy text="git init" /></> })
+  else rows.push({ look: BAD, title: t('claudeMissing'), fix: <>{t('claudeMissingFix')} <Copy text={status.platform === 'win32' ? CLAUDE_INSTALL.win32 : CLAUDE_INSTALL.other} /> <Out to="https://claude.com/claude-code">claude.com/claude-code</Out></> })
+  if (!status.git) rows.push({ look: BAD, title: t('noGit'), fix: status.platform === 'darwin' ? <>{t('noGitMac')} <Copy text="xcode-select --install" /></> : status.platform === 'win32' ? <>{t('noGitWindows')} <Out to="https://git-scm.com/downloads/win">git-scm.com</Out></> : <>{t('noGitLinux')} <Copy text="sudo apt install git" /></> })
+  else if (tools) rows.push({ look: GOOD, title: t('gitInstalled') })
+  if (tools || !status.git) { /* the project cannot be checked */ }
+  else if (!status.repo) rows.push({ look: BAD, title: t('gitMissing'), fix: <>{t('gitMissingFix')} <Copy text="git init" /></> })
   else {
     rows.push({ look: GOOD, title: t('gitOk') })
     if (!status.commits) rows.push({ look: BAD, title: t('commitMissing'), fix: <>{t('commitMissingFix')} <Copy text='git add -A && git commit -m "First commit"' /></> })
@@ -68,6 +75,7 @@ export function Start({ status, reload }: { status: Status; reload: () => void }
       <section>
         <h2>{t('ready')}</h2>
         <Checks status={status} all />
+        {!ok && <button type="button" onClick={reload}>{t('checkAgain')}</button>}
       </section>
       <section>
         <h2>{t('runs')}</h2>
@@ -87,10 +95,10 @@ export function Start({ status, reload }: { status: Status; reload: () => void }
       <section>
         <h2>{t('project')}</h2>
         <p><code>{status.repo ?? status.folder}</code>{status.branch && <span className="dim"> · branch {status.branch}</span>}</p>
-        <form className="row" onSubmit={openProject}>
+        {desktop ? <a className="button" href="#/projects">{t('openProject')}</a> : <form className="row" onSubmit={openProject}>
           <label className="grow">{t('openProject')}<input type="text" required value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="~/projetos/…" spellCheck={false} /></label>
           <button type="submit" disabled={project.busy}>{t('open')}</button>
-        </form>
+        </form>}
         {project.error && <Problem error={project.error} />}
       </section>
     </main>

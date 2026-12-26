@@ -1,11 +1,11 @@
 # Octtum — project conventions
 
 Desktop app (macOS, Windows, Linux) that orchestrates parallel Claude Code agents on a zoomable canvas.
-Status: specs 001 (runner), 002 (comparison) and 004 (interface, `octtum ui`) implemented. 003 (public experiment): see its README. Scope: ADR-012.
+Status: specs 001 (runner), 002 (comparison), 004 (interface) and 005 (desktop app; proven only on macOS) implemented. 003 (public experiment): see its README. Scope: ADR-012.
 
 ## Stack
-- TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow).
-- Browser UI served locally (ADR-017, 019, 020); Electron packaging later. Spec Kit (`github/spec-kit`) for specs.
+- TypeScript everywhere. `src/core` (scheduler, worktree manager, agent runner), `src/server` (local server + WebSocket), `src/ui` (React + React Flow), `src/app` (Electron).
+- The product is the desktop app (ADR-024, 027); `octtum ui` in the browser is a development tool. Spec Kit (`github/spec-kit`) for specs.
 - Docs: `docs/ARCHITECTURE.md`, `docs/DESIGN.md` (UI mock), `docs/DECISIONS.md` (ADRs).
 
 ## Rules
@@ -18,4 +18,5 @@ Status: specs 001 (runner), 002 (comparison) and 004 (interface, `octtum ui`) im
 
 ## How to run
 `npm install`, `npm test` (fake Claude Code, no quota), `npm run typecheck`, `node src/cli/main.ts --help`, `node src/cli/main.ts ui`.
+App: `npm run app` (window), `npm run pack` (package), `npm run dist` (installers).
 Node 24.8+ runs the TypeScript directly: no build step, erasable syntax only.
