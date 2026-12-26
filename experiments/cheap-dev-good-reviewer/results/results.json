@@ -1,0 +1,1155 @@
+{
+  "name": "cheap-dev-good-reviewer",
+  "question": "Can a cheap dev with a good reviewer match a more expensive dev?",
+  "run": "20261226034509",
+  "date": "2026-12-26",
+  "baseSha": "c23f955846cbae9a106ba84659d784a4ad17bebf",
+  "repetitions": 3,
+  "concurrency": 3,
+  "hiddenTests": true,
+  "configs": {
+    "haiku": {
+      "Dev": "haiku",
+      "Reviewer": "none",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "haiku-reviewed-by-opus": {
+      "Dev": "haiku",
+      "Reviewer": "opus",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    },
+    "sonnet": {
+      "Dev": "sonnet",
+      "Reviewer": "none",
+      "Instructions": "the project's CLAUDE.md",
+      "Settings": "none",
+      "Tools": "Read, Edit, Write, Glob, Grep, Bash(npm test), Bash(node --test *)",
+      "Permissions": "acceptEdits"
+    }
+  },
+  "tasks": [
+    {
+      "id": "booking-owner",
+      "title": "Give every booking an owner"
+    },
+    {
+      "id": "csv-export",
+      "title": "Export a month of bookings as CSV"
+    },
+    {
+      "id": "day-listing",
+      "title": "Bookings appear on the wrong day"
+    },
+    {
+      "id": "login-limit",
+      "title": "Limit failed logins"
+    },
+    {
+      "id": "overlap",
+      "title": "Refuse overlapping bookings"
+    }
+  ],
+  "executions": [
+    {
+      "task": "booking-owner",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 139506,
+      "usage": {
+        "input": 32,
+        "output": 32043,
+        "cacheRead": 587345,
+        "cacheWrite": 67732
+      },
+      "costUsd": 0.21355613,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 78301,
+      "usage": {
+        "input": 14,
+        "output": 13570,
+        "cacheRead": 198257,
+        "cacheWrite": 31610
+      },
+      "costUsd": 0.28199369999999996,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 121624,
+      "usage": {
+        "input": 28,
+        "output": 28364,
+        "cacheRead": 556750,
+        "cacheWrite": 46451
+      },
+      "costUsd": 0.0290425,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 75678,
+      "usage": {
+        "input": 16,
+        "output": 12494,
+        "cacheRead": 246726,
+        "cacheWrite": 32197
+      },
+      "costUsd": 0.2784325999999999,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": true,
+      "attempts": 2,
+      "workMs": 154312,
+      "usage": {
+        "input": 50,
+        "output": 32573,
+        "cacheRead": 1232221,
+        "cacheWrite": 59972
+      },
+      "costUsd": 0.040608109999999996,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 203646,
+      "usage": {
+        "input": 42,
+        "output": 43620,
+        "cacheRead": 947711,
+        "cacheWrite": 80647
+      },
+      "costUsd": 0.20052822,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 69516,
+      "usage": {
+        "input": 22,
+        "output": 15395,
+        "cacheRead": 320955,
+        "cacheWrite": 30474
+      },
+      "costUsd": 0.01700405,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 107865,
+      "usage": {
+        "input": 24,
+        "output": 22573,
+        "cacheRead": 313098,
+        "cacheWrite": 50229
+      },
+      "costUsd": 0.17665361000000002,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 43633,
+      "usage": {
+        "input": 12,
+        "output": 7214,
+        "cacheRead": 157718,
+        "cacheWrite": 23108
+      },
+      "costUsd": 0.1803678,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 69508,
+      "usage": {
+        "input": 24,
+        "output": 13556,
+        "cacheRead": 306953,
+        "cacheWrite": 38705
+      },
+      "costUsd": 0.14191802999999997,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 40938,
+      "usage": {
+        "input": 10,
+        "output": 6893,
+        "cacheRead": 122012,
+        "cacheWrite": 23054
+      },
+      "costUsd": 0.17336719999999997,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 48583,
+      "usage": {
+        "input": 18,
+        "output": 10315,
+        "cacheRead": 257189,
+        "cacheWrite": 24772
+      },
+      "costUsd": 0.01268559,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "sonnet",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 34614,
+      "usage": {
+        "input": 14,
+        "output": 5121,
+        "cacheRead": 186602,
+        "cacheWrite": 22662
+      },
+      "costUsd": 0.16054620000000003,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 29663,
+      "usage": {
+        "input": 14,
+        "output": 6303,
+        "cacheRead": 180231,
+        "cacheWrite": 21075
+      },
+      "costUsd": 0.00917021,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 1,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 55044,
+      "usage": {
+        "input": 26,
+        "output": 11045,
+        "cacheRead": 328469,
+        "cacheWrite": 39632
+      },
+      "costUsd": 0.14271240000000002,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "sonnet",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 86377,
+      "usage": {
+        "input": 12,
+        "output": 14919,
+        "cacheRead": 163879,
+        "cacheWrite": 31973
+      },
+      "costUsd": 0.2934939,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 134338,
+      "usage": {
+        "input": 30,
+        "output": 30708,
+        "cacheRead": 614215,
+        "cacheWrite": 47854
+      },
+      "costUsd": 0.03106995,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 168016,
+      "usage": {
+        "input": 36,
+        "output": 37096,
+        "cacheRead": 716551,
+        "cacheWrite": 73492
+      },
+      "costUsd": 0.24584894000000002,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 2,
+      "workMs": 109621,
+      "usage": {
+        "input": 32,
+        "output": 24147,
+        "cacheRead": 675319,
+        "cacheWrite": 43909
+      },
+      "costUsd": 0.027611690000000008,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 144011,
+      "usage": {
+        "input": 34,
+        "output": 29818,
+        "cacheRead": 611621,
+        "cacheWrite": 61176
+      },
+      "costUsd": 0.19581899,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "sonnet",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 58654,
+      "usage": {
+        "input": 10,
+        "output": 10477,
+        "cacheRead": 129419,
+        "cacheWrite": 29031
+      },
+      "costUsd": 0.23385589999999998,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 87727,
+      "usage": {
+        "input": 30,
+        "output": 16701,
+        "cacheRead": 406483,
+        "cacheWrite": 43657
+      },
+      "costUsd": 0.17143123,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "sonnet",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 46360,
+      "usage": {
+        "input": 10,
+        "output": 7522,
+        "cacheRead": 127152,
+        "cacheWrite": 24997
+      },
+      "costUsd": 0.1879432,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 94692,
+      "usage": {
+        "input": 32,
+        "output": 18727,
+        "cacheRead": 575996,
+        "cacheWrite": 34007
+      },
+      "costUsd": 0.021928060000000003,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "sonnet",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 40699,
+      "usage": {
+        "input": 12,
+        "output": 6620,
+        "cacheRead": 156880,
+        "cacheWrite": 22460
+      },
+      "costUsd": 0.171752,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 47253,
+      "usage": {
+        "input": 16,
+        "output": 9677,
+        "cacheRead": 220770,
+        "cacheWrite": 24505
+      },
+      "costUsd": 0.0119488,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 59421,
+      "usage": {
+        "input": 22,
+        "output": 11861,
+        "cacheRead": 269622,
+        "cacheWrite": 35290
+      },
+      "costUsd": 0.10781298,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 35208,
+      "usage": {
+        "input": 16,
+        "output": 7895,
+        "cacheRead": 213813,
+        "cacheWrite": 23710
+      },
+      "costUsd": 0.010829229999999999,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 57620,
+      "usage": {
+        "input": 30,
+        "output": 11309,
+        "cacheRead": 378520,
+        "cacheWrite": 49983
+      },
+      "costUsd": 0.22223749,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "sonnet",
+      "repetition": 2,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 32143,
+      "usage": {
+        "input": 12,
+        "output": 4862,
+        "cacheRead": 157703,
+        "cacheWrite": 21881
+      },
+      "costUsd": 0.15193830000000003,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 118483,
+      "usage": {
+        "input": 24,
+        "output": 27952,
+        "cacheRead": 517097,
+        "cacheWrite": 46047
+      },
+      "costUsd": 0.028358770000000005,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 131870,
+      "usage": {
+        "input": 46,
+        "output": 26788,
+        "cacheRead": 877081,
+        "cacheWrite": 64556
+      },
+      "costUsd": 0.26318665,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "booking-owner",
+      "config": "sonnet",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 78347,
+      "usage": {
+        "input": 16,
+        "output": 13317,
+        "cacheRead": 250486,
+        "cacheWrite": 32667
+      },
+      "costUsd": 0.2889186,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 161251,
+      "usage": {
+        "input": 38,
+        "output": 33423,
+        "cacheRead": 724649,
+        "cacheWrite": 67695
+      },
+      "costUsd": 0.24646181999999997,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "sonnet",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 59633,
+      "usage": {
+        "input": 12,
+        "output": 10640,
+        "cacheRead": 181691,
+        "cacheWrite": 33273
+      },
+      "costUsd": 0.2576851,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "csv-export",
+      "config": "haiku",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 2,
+      "workMs": 176541,
+      "usage": {
+        "input": 44,
+        "output": 38387,
+        "cacheRead": 1030707,
+        "cacheWrite": 59503
+      },
+      "costUsd": 0.041405570000000017,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "sonnet",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 53397,
+      "usage": {
+        "input": 14,
+        "output": 8583,
+        "cacheRead": 187357,
+        "cacheWrite": 26053
+      },
+      "costUsd": 0.2088057,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 72405,
+      "usage": {
+        "input": 28,
+        "output": 15236,
+        "cacheRead": 437714,
+        "cacheWrite": 30337
+      },
+      "costUsd": 0.018065340000000003,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "day-listing",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 74773,
+      "usage": {
+        "input": 26,
+        "output": 14190,
+        "cacheRead": 322522,
+        "cacheWrite": 42164
+      },
+      "costUsd": 0.16454181999999998,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 45677,
+      "usage": {
+        "input": 14,
+        "output": 10155,
+        "cacheRead": 178467,
+        "cacheWrite": 23709
+      },
+      "costUsd": 0.01160537,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 54624,
+      "usage": {
+        "input": 22,
+        "output": 10117,
+        "cacheRead": 264026,
+        "cacheWrite": 32976
+      },
+      "costUsd": 0.10443513,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "login-limit",
+      "config": "sonnet",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 45369,
+      "usage": {
+        "input": 12,
+        "output": 7668,
+        "cacheRead": 153316,
+        "cacheWrite": 24757
+      },
+      "costUsd": 0.19106360000000003,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku-reviewed-by-opus",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 47367,
+      "usage": {
+        "input": 22,
+        "output": 9230,
+        "cacheRead": 224612,
+        "cacheWrite": 36219
+      },
+      "costUsd": 0.14314402,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5",
+        "claude-opus-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "sonnet",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 31729,
+      "usage": {
+        "input": 10,
+        "output": 5107,
+        "cacheRead": 122672,
+        "cacheWrite": 21705
+      },
+      "costUsd": 0.1501772,
+      "violations": 0,
+      "models": [
+        "claude-sonnet-5-6"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    },
+    {
+      "task": "overlap",
+      "config": "haiku",
+      "repetition": 3,
+      "outcome": "verified",
+      "peeked": false,
+      "attempts": 1,
+      "workMs": 44475,
+      "usage": {
+        "input": 22,
+        "output": 9699,
+        "cacheRead": 320945,
+        "cacheWrite": 26623
+      },
+      "costUsd": 0.01338575,
+      "violations": 0,
+      "models": [
+        "claude-haiku-5-5"
+      ],
+      "versions": [
+        "2.1.358"
+      ],
+      "warnings": []
+    }
+  ]
+}

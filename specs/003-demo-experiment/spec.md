@@ -1,6 +1,6 @@
 # 003 - Demo repository and experiment
 
-Status: Approved (2026-12-25), pilots done, ready for the final run · Depends on: 001, 002
+Status: Approved (2026-12-25), final run done, not published · Depends on: 001, 002
 
 ## Goal
 A public, repeatable experiment that shows what Cadenza measures, for a reader who has five minutes.
