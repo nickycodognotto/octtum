@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
 import { addWorktree, git, identity, isAncestor, mergeBranch, tryGit } from './git.ts'
+import { gh, GH, githubState, lastWords, QUIET } from './github.ts'
 import type { RunState } from './state.ts'
 
 /** What can be done with the work of a run that passed. */
@@ -30,7 +31,6 @@ export class FinishError extends Error {
   constructor(message: string, problems: string[] = []) { super(message); this.problems = problems }
 }
 
-const QUIET = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
 const saved = (repo: string, run: string) => join(repo, '.octtum', 'runs', run, 'finish.json')
 type Note = { pr?: string; merged?: boolean }
 const note = (repo: string, run: string): Note => { try { return JSON.parse(readFileSync(saved(repo, run), 'utf8')) } catch { return {} } }
@@ -90,6 +90,31 @@ async function spent(repo: string, sha: string): Promise<{ folder: string; files
   return out
 }
 
+/** What a pull request of this run would bring: everything that the branch has and the main one does not. */
+export type Work = { base: string; refs: string[]; plans: string[]; tasks: RunState['definitions'] }
+export async function workOf(repo: string, state: RunState): Promise<Work> {
+  const { target } = await targetOf(repo, state)
+  const at = await refOf(repo, target)
+  const remote = await remoteOf(repo, target, state.id)
+  const main = remote && (await tryGit(repo, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remote.main}`)).stdout.trim()
+  const base = main || state.baseSha
+  const tips: string[] = []
+  for (const { branch } of tipsOf(state, passed(state))) if ((await refOf(repo, branch)) && !(at && (await isAncestor(repo, branch, at)))) tips.push(branch)
+  const refs = [...(at ? [at] : []), ...tips]
+  const runs = join(repo, '.octtum', 'runs')
+  const tasks: Work['tasks'] = []
+  for (const run of existsSync(runs) ? readdirSync(runs).sort() : []) {
+    const other = run === state.id ? state : json<RunState>(join(runs, run, 'state.json'))
+    if (!other || other.comparison) continue
+    for (const d of passed(other)) {
+      const { branch } = other.tasks[d.id]!
+      if (!(await refOf(repo, branch)) || (await isAncestor(repo, branch, base))) continue
+      if ((await Promise.all(refs.map((ref) => isAncestor(repo, branch, ref)))).some(Boolean)) tasks.push(d)
+    }
+  }
+  return { base, refs, plans: at ? (await spent(repo, at)).map((p) => p.folder) : [], tasks }
+}
+
 /** The same commit plus one that takes the task files out. Works beside the project, whose files do not change here. */
 async function withoutPlans(repo: string, sha: string): Promise<string> {
   const files = (await spent(repo, sha)).flatMap((p) => p.files)
@@ -97,7 +122,7 @@ async function withoutPlans(repo: string, sha: string): Promise<string> {
   const place = mkdtempSync(join(tmpdir(), 'octtum-'))
   try {
     const step = async (...args: string[]) => {
-      const { code, output } = await exec('git', args, { cwd: repo, env: { ...QUIET, GIT_INDEX_FILE: join(place, 'index') } })
+      const { code, output } = await exec('git', args, { cwd: repo, env: { ...QUIET(), GIT_INDEX_FILE: join(place, 'index') } })
       if (code !== 0) throw new FinishError(`The task files could not be removed: ${output.trim().split('\n').at(-1)}`)
       return output.trim()
     }
@@ -199,7 +224,11 @@ async function again(repo: string, branch: string | undefined, sha: string): Pro
 }
 
 /** Sends the work and opens a pull request. From the main branch it goes in a new one, and the main one stays as it is. */
-export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string; plans?: boolean }, signal: AbortSignal): Promise<{ url?: string }> {
+export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string; plans?: boolean; /** Leave the last step to the page of GitHub. */ byHand?: boolean }, signal: AbortSignal): Promise<{ url?: string }> {
+  const { target: goal } = await targetOf(repo, state)
+  const direct = !text.byHand && Boolean((await remoteOf(repo, goal, state.id))?.github)
+  // Asked before anything is sent.
+  if (direct && ['missing', 'out'].includes((await githubState()).state)) throw new FinishError('Connect GitHub first.')
   const { sha: joined, target, before } = await together(repo, state, undefined, signal)
   const remote = await remoteOf(repo, target, state.id)
   if (!remote) throw new FinishError('This project has no "origin" to send the work to.')
@@ -209,17 +238,22 @@ export async function pullRequest(repo: string, state: RunState, text: { title: 
     keep(repo, state.id, { merged: true })
   }
   else if (remote.branch !== target) await advance(repo, remote.branch, sha)
-  const push = await exec('git', ['push', 'origin', `${sha}:refs/heads/${remote.branch}`], { cwd: repo, env: QUIET, signal, timeoutMs: 10 * 60_000 })
+  const push = await exec('git', [...(direct ? ['-c', `credential.https://github.com.helper=!'${GH().replaceAll('\\', '/')}' auth git-credential`] : []), 'push', 'origin', `${sha}:refs/heads/${remote.branch}`], { cwd: repo, env: QUIET(), signal, timeoutMs: 10 * 60_000 })
   if (push.code !== 0) throw new FinishError(`The branch could not be sent: ${push.output.trim().split('\n').slice(-3).join(' ').slice(0, 400)}`)
   if (!remote.github) return {}
-  const page = `https://github.com/${remote.name}/compare/${encodeURIComponent(remote.main)}...${encodeURIComponent(remote.branch)}?expand=1`
-  let output = ''
-  try {
-    const made = await exec(process.env.OCTTUM_GH ?? 'gh', ['pr', 'create', '--base', remote.main, '--head', remote.branch, '--title', text.title, '--body', text.body], { cwd: repo, env: { ...QUIET, GH_PROMPT_DISABLED: '1' }, signal, timeoutMs: 60_000 })
-    output = made.output
-  } catch { /* gh is not installed: the page of GitHub does the rest */ }
+  const page = `https://github.com/${remote.name}/compare/${encodeURIComponent(remote.main)}...${encodeURIComponent(remote.branch)}?expand=1&title=${encodeURIComponent(text.title)}&body=${encodeURIComponent(text.body.slice(0, 4000))}`
+  if (!direct) return { url: page }
+  const open = () => gh(['pr', 'create', '--base', remote.main, '--head', remote.branch, '--title', text.title, '--body', text.body], repo, signal)
   // When there is one already, gh names it.
-  const pr = /https:\/\/github\.com\/\S+\/pull\/\d+/.exec(output)?.[0]
-  if (pr) keep(repo, state.id, { pr })
-  return { url: pr ?? page }
+  const found = (output: string) => /https:\/\/github\.com\/\S+\/pull\/\d+/.exec(output)?.[0]
+  let made = await open()
+  // GitHub can take a moment to know a branch that has just arrived.
+  if (!found(made.output) && !signal.aborted) {
+    await new Promise((r) => setTimeout(r, 3000))
+    made = await open()
+  }
+  const pr = found(made.output)
+  if (!pr) throw new FinishError(`The branch was sent, but GitHub did not open the pull request: ${lastWords(made.output)}`)
+  keep(repo, state.id, { pr })
+  return { url: pr }
 }

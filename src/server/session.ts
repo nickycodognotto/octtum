@@ -8,6 +8,8 @@ import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
 import { ending, FinishError, merge, pullRequest, dropPlans, type Ending } from '../core/finish.ts'
+import { GitHubLogin } from '../core/github.ts'
+import { writePullText, type PullText } from '../core/pull-text.ts'
 import { connected } from '../core/services.ts'
 import { createRepo, git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
@@ -79,6 +81,9 @@ export class Session {
 
   constructor(folder = '') { this.folder = folder }
 
+  /** The login of GitHub on this computer. */
+  github = new GitHubLogin()
+  private writing?: { run: string; abort: AbortController; done: Promise<PullText> }
   private finishing?: { abort: AbortController; done: Promise<unknown> }
   get busy() { return this.engines.size > 0 || Boolean(this.finishing) || Boolean(this.talk?.busy) }
 
@@ -323,7 +328,7 @@ export class Session {
   ending(run: string): Promise<Ending> { return ending(this.root, this.state(run)) }
 
   /** Takes the work of a run into the project, or sends it. Only when the person asks, one at a time. */
-  async finish(run: string, action: string, { task, title, body, plans }: { task?: unknown; title?: unknown; body?: unknown; plans?: unknown }): Promise<{ url?: string }> {
+  async finish(run: string, action: string, { task, title, body, plans, byHand }: { task?: unknown; title?: unknown; body?: unknown; plans?: unknown; byHand?: unknown }): Promise<{ url?: string }> {
     const state = this.state(run)
     if (state.comparison) throw new UserError('The work of a comparison is not meant to be merged.')
     if (this.finishing) throw new UserError('Octtum is already joining the work of a run. Wait for it to end.')
@@ -331,7 +336,7 @@ export class Session {
     const abort = new AbortController()
     const work = async () => {
       if (action === 'merge') return void (await merge(repo, state, task ? String(task) : undefined, abort.signal))
-      if (action === 'pr') return pullRequest(repo, state, { title: String(title ?? '').trim().slice(0, 200) || state.definitions[0]!.title, body: String(body ?? '').slice(0, 20_000), plans: plans === true }, abort.signal)
+      if (action === 'pr') return pullRequest(repo, state, { title: String(title ?? '').trim().slice(0, 200) || state.definitions[0]!.title, body: String(body ?? '').slice(0, 20_000), plans: plans === true, byHand: byHand === true }, abort.signal)
       if (action === 'plans') return void (await dropPlans(repo, state))
       if (action === 'clean') {
         if (this.control(run) !== 'idle') throw new UserError('The run is still in progress.')
@@ -350,6 +355,20 @@ export class Session {
       this.finishing = undefined
     }
   }
+
+  /** The text of a pull request. Asking twice for the same run waits for the same text. */
+  async pullText(run: string): Promise<PullText> {
+    const state = this.state(run)
+    if (this.writing?.run !== run) {
+      this.writing?.abort.abort()
+      const abort = new AbortController()
+      const mine = { run, abort, done: writePullText(this.root, state, abort.signal) }
+      this.writing = mine
+      mine.done.catch(() => {}).finally(() => { if (this.writing === mine) this.writing = undefined })
+    }
+    try { return await this.writing!.done } catch (error) { throw error instanceof FinishError ? new UserError(error.message, error.problems) : error }
+  }
+  stopWriting(run: string) { if (this.writing?.run === run) this.writing.abort.abort() }
 
   state(run: string): RunState {
     const file = join(this.root, '.octtum', 'runs', run, 'state.json')
@@ -375,6 +394,8 @@ export class Session {
   /** Stops the agents and leaves every run ready to be resumed. */
   async close() {
     this.finishing?.abort.abort()
+    this.writing?.abort.abort()
+    await Promise.all([this.writing?.done.catch(() => {}), this.github.cancel()])
     await this.finishing?.done.catch(() => {})
     await Promise.all([...[...this.engines.values()].map((e) => e.stop()), this.talk?.stop()])
     await Promise.all(this.driving)

@@ -33,6 +33,9 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (path === 'GET /api/architect') return session.architect.view()
   const talk = /^POST \/api\/architect\/(\w+)$/.exec(path)?.[1]
   if (talk) return architect(session, talk, body)
+  if (path === 'GET /api/github') return session.github.info()
+  if (path === 'POST /api/github/connect') return session.github.start()
+  if (path === 'POST /api/github/cancel') { await session.github.cancel(); return session.github.info() }
   if (path === 'POST /api/plan') return session.plan(body)
   if (path === 'POST /api/models') return modelsAt(String(body.service)).catch((error: Error) => { throw new UserError(error.message) })
   if (path === 'POST /api/runs') return { run: await session.start(body) }
@@ -41,6 +44,7 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (method === 'GET' && kind === 'report') return buildReport(session.state(run), session.repo!)
   if (method === 'GET' && kind === 'finish') return session.ending(run)
   if (method === 'POST' && kind === 'finish') return session.finish(run, String(body.action), body)
+  if (method === 'POST' && kind === 'pulltext') return body.stop === true ? session.stopWriting(run) : session.pullText(run)
   if (method === 'GET' && kind === 'diff' && task) return { ...(await session.diff(run, task)), folder: session.worktree(run, task) }
   if (method === 'POST' && kind === 'actions') return session.act(run, String(body.action), body)
   throw new UserError('Not found.')

@@ -252,3 +252,13 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Decision: after a merge, the person can delete the task files, in one commit. A pull request leaves them out unless the person unticks it.
   Only the folders that the Architect made count, and only when every task in them passed or was cancelled. The tests stay.
 - The commit is made beside the project and the branch only moves forward, so changes that are not committed are never lost.
+
+## ADR-047 — The person's AI writes the pull request, and GitHub CLI opens it
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: the AI of the run writes the title and the description, without tools, from the commits, the changes and the finished tasks of the whole
+  branch. It follows the template and the earlier pull requests of the project. Without them there is a standard: summary, what changes, how it was
+  verified, pending. The person reads and changes it before anything is sent.
+- GitHub is connected in the settings or beside the text, with the login of GitHub CLI (`gh auth login --web`). Octtum shows the code and never sees
+  the key. Git config is not changed: `gh` only answers for the push of this branch. Without it, the page of GitHub opens already filled in.
+- An error is always shown. Before, the app looked for `gh` with the list of folders from before it had found the person's programs, so it was never
+  found, and that was silent.

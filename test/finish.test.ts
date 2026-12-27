@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { advise } from '../src/core/advice.ts'
 import { dropPlans, ending, merge, pullRequest } from '../src/core/finish.ts'
 import type { Task } from '../src/core/tasks.ts'
+import { GitHubLogin, githubState } from '../src/core/github.ts'
+import { readPullText, writePullText } from '../src/core/pull-text.ts'
 import { Session } from '../src/server/session.ts'
 import { project, until } from './helpers.ts'
 
@@ -98,7 +100,8 @@ test('a pull request sends one branch, and never moves the main one', { skip: pr
   const gh = join(p.fake, 'gh')
   writeFileSync(gh, `#!/bin/sh\nprintf '%s\\n' "$@" > ${p.fake}/gh.args\necho https://github.com/me/thing/pull/7\n`, { mode: 0o755 })
   process.env.OCTTUM_GH = gh
-  t.after(() => { delete process.env.OCTTUM_GH })
+  const none = join(p.fake, 'missing')
+  t.after(() => { process.env.OCTTUM_GH = none })
   const main = p.git('rev-parse', 'main')
   const hub = (...args: string[]) => execFileSync('git', args, { cwd: remote, encoding: 'utf8' }).trim()
   const { remote: to } = await ending(p.repo, p.state)
@@ -121,8 +124,14 @@ test('a pull request sends one branch, and never moves the main one', { skip: pr
   assert.ok(hub('ls-tree', '-r', '--name-only', `octtum-${p.state.id}`).includes('tasks/a.md'), 'and another choice goes on from there')
   assert.deepEqual(readFileSync(join(p.fake, 'gh.args'), 'utf8').trim().split('\n'), ['pr', 'create', '--base', 'main', '--head', `octtum-${p.state.id}`, '--title', 'T', '--body', 'B'])
   assert.equal((await ending(p.repo, p.state)).pr, 'https://github.com/me/thing/pull/7')
-  process.env.OCTTUM_GH = join(p.fake, 'missing')
-  assert.match((await pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal)).url!, /compare\/main\.\.\.octtum-/)
+  process.env.OCTTUM_GH = none
+  const at = hub('rev-parse', `octtum-${p.state.id}`)
+  await assert.rejects(pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal), /Connect GitHub first/)
+  assert.equal(hub('rev-parse', `octtum-${p.state.id}`), at, 'nothing is sent before it is connected')
+  assert.match((await pullRequest(p.repo, p.state, { title: 'A & B', body: 'x\ny', byHand: true }, signal)).url!, /compare\/main\.\.\.octtum-.*&title=A%20%26%20B&body=x%0Ay$/)
+  writeFileSync(gh, '#!/bin/sh\n[ "$1" = auth ] && exit 0\necho "GraphQL: it is not possible" >&2\nexit 1\n')
+  process.env.OCTTUM_GH = gh
+  await assert.rejects(pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal), /did not open the pull request: GraphQL: it is not possible/)
 })
 
 test('a note reaches an agent at work, a waiting task and one whose tests are running, and is not lost', async (t) => {
@@ -169,4 +178,65 @@ test('the suggested setup follows the tasks', () => {
   assert.deepEqual(pick([task('a'), task('b'), task('c', [], { protected: [] })]), [3, 'sonnet', 'sonnet'])
   assert.deepEqual(pick(['a', 'b', 'c', 'd', 'e'].map((x) => task(x)), 4), [4, 'sonnet', ''])
   assert.deepEqual(pick([task('a', [], { body: 'x'.repeat(3000) })]), [1, 'opus', 'sonnet'])
+})
+
+test('the GitHub program is found where the app learns that programs are', { skip: process.platform === 'win32' ? 'uses a shell script' : false }, async (t) => {
+  const p = project(t, { a: {} })
+  const before = [process.env.PATH, process.env.OCTTUM_GH] as const
+  t.after(() => { [process.env.PATH, process.env.OCTTUM_GH] = before })
+  process.env.OCTTUM_GH = 'octtum-test-gh'
+  assert.deepEqual(await githubState(), { state: 'missing' })
+  writeFileSync(join(p.fake, 'octtum-test-gh'), '#!/bin/sh\necho "Logged in to github.com account someone (keyring)"\n', { mode: 0o755 })
+  process.env.PATH = `${p.fake}:${process.env.PATH}`
+  assert.deepEqual(await githubState(), { state: 'in', account: 'someone' })
+})
+
+test('the login of GitHub shows a code, waits for the person and can be left', { skip: process.platform === 'win32' ? 'uses a shell script' : false }, async (t) => {
+  const p = project(t, { a: {} })
+  const before = process.env.OCTTUM_GH
+  t.after(() => { process.env.OCTTUM_GH = before })
+  const gh = join(p.fake, 'gh')
+  const at = (name: string) => join(p.fake, name)
+  writeFileSync(gh, `#!/bin/sh
+if [ "$2" = status ]; then [ -f '${at('in')}' ] && echo "Logged in to github.com account someone (keyring)" && exit 0; echo "You are not logged into any GitHub hosts." >&2; exit 1; fi
+echo "! One-time code (AB12-CD34)" >&2
+while [ ! -f '${at('in')}' ]; do [ -f '${at('no')}' ] && echo "access denied" >&2 && exit 1; sleep 0.05; done
+`, { mode: 0o755 })
+  process.env.OCTTUM_GH = gh
+  const login = new GitHubLogin()
+  assert.equal((await login.info()).state, 'out')
+  assert.equal((await login.start()).code, 'AB12-CD34')
+  await login.cancel()
+  assert.deepEqual(await login.info(), { state: 'out', error: undefined })
+  await login.start()
+  writeFileSync(at('no'), '')
+  for (let i = 0; i < 100 && (await login.info()).code; i++) await new Promise((r) => setTimeout(r, 50))
+  assert.match((await login.info()).error!, /access denied/)
+  rmSync(at('no'))
+  await login.start()
+  writeFileSync(at('in'), '')
+  for (let i = 0; i < 100 && (await login.info()).code; i++) await new Promise((r) => setTimeout(r, 50))
+  assert.deepEqual(await login.info(), { state: 'in', account: 'someone', error: undefined })
+})
+
+test('the text of a pull request is about the whole branch, without tools and in the form of the project', async (t) => {
+  const p = project(t, { a: {}, b: { checks: ['false'] } }, { files: { '.github/PULL_REQUEST_TEMPLATE.md': '## Why' } })
+  p.git('remote', 'add', 'origin', 'https://github.com/me/thing.git')
+  p.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  const run = async () => { const engine = await p.create(); const state = await engine.start(); engine.close(); return state }
+  const first = await run()
+  await merge(p.repo, first, undefined, signal)
+  p.git('rm', '-q', 'tasks/a.md', 'tasks/b.md')
+  p.put('tasks/c.md', '---\nid: c\ntitle: Task c\nacceptance:\n  - name: check\n    command: test -f c.txt\n    proves: [C is there]\n---\nDo c.\n')
+  p.git('add', '-A'); p.git('commit', '-qm', 'next plan')
+  writeFileSync(join(p.fake, 'c.json'), JSON.stringify([{ write: { 'c.txt': 'x' } }]))
+  const state = await run()
+  writeFileSync(join(p.fake, 'pull.json'), JSON.stringify([{ result: 'Here it is:\n\nTITLE: feat(x): both\n\n## Why\nBecause.' }, { result: 'sorry' }]))
+  assert.deepEqual(await writePullText(p.repo, state, signal), { title: 'feat(x): both', body: '## Why\nBecause.' })
+  const [{ prompt, args }] = p.calls('pull') as [{ prompt: string; args: string[] }]
+  for (const part of ['## Why', '## Task a', '## Task c', '- C is there', 'c.txt']) assert.ok(prompt.includes(part), part)
+  assert.ok(!prompt.includes('## Task b'))
+  assert.equal(args[args.indexOf('--tools') + 1], '')
+  await assert.rejects(writePullText(p.repo, state, signal), /could not write the description/)
+  assert.deepEqual(readPullText('**TITLE:** one\n\ntwo'), { title: 'one', body: 'two' })
 })

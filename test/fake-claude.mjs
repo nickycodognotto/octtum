@@ -7,10 +7,11 @@ const say = (e) => process.stdout.write(JSON.stringify(e) + '\n')
 if (args[0] === 'auth') { say({ loggedIn: !process.env.FAKE_LOGGED_OUT }); process.exit(0) }
 const dir = process.env.FAKE_DIR
 const talking = basename(process.cwd()) === 'architect'
-const reviewing = !talking && args.includes('--tools')
+const pulling = existsSync('.octtum/runs')
+const reviewing = !talking && !pulling && args.includes('--tools')
 // Folders in a comparison have neutral names, so the saved state says which execution this is.
 const folder = basename(process.cwd())
-const state = talking ? { tasks: { architect: { id: 'architect', branch: 'architect' } } } : JSON.parse(readFileSync(join('../../../.octtum/runs', basename(dirname(process.cwd())), 'state.json'), 'utf8'))
+const state = pulling ? { tasks: { pull: { id: 'pull', branch: folder } } } : talking ? { tasks: { architect: { id: 'architect', branch: 'architect' } } } : JSON.parse(readFileSync(join('../../../.octtum/runs', basename(dirname(process.cwd())), 'state.json'), 'utf8'))
 const self = Object.values(state.tasks).find((t) => basename(t.branch) === folder)
 const cwd = self.id + (self.restarts ? `--x${self.restarts + 1}` : '')
 const task = reviewing ? `${cwd}.review` : cwd

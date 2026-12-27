@@ -287,7 +287,9 @@ textarea.code { font-family: var(--mono); font-size: 12.5px; }
 .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 32px; }
 .ways li { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .ways li > div { display: grid; gap: 2px; } .ways strong { font-weight: 600; } .ways .dim { font-size: 14px; }
-.pr { padding: 4px 0 8px; } .pr label { margin: 0 0 12px; }
+.pr { padding: 4px 0 8px; max-width: 860px; } .pr .doing { margin: 0 0 12px; } .pr .github { margin: 0 0 14px; }
+.github .state { font-weight: 600; } .github p { margin: 4px 0 10px; } .code { font-size: 22px; letter-spacing: 0.08em; }
+ .pr label { margin: 0 0 12px; }
 .suggested > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .suggested label { flex-direction: row; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-weight: 400; cursor: pointer; transition: border-color 0.2s; }
 .suggested label:hover { border-color: var(--edge); } .suggested label:has(:checked) { border-color: var(--good); } .suggested input { margin-top: 3px; } .suggested label > span > * { display: block; }

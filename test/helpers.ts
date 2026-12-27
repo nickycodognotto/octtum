@@ -11,6 +11,8 @@ export type Step = { write?: Record<string, string>; sleep?: number; meet?: numb
 type Spec = { deps?: string[]; checks?: string[]; protected?: string[]; extra?: string; steps?: Step[] }
 
 process.env.OCTTUM_CLAUDE = join(import.meta.dirname, 'fake-claude.mjs')
+// The tests never reach the person's own GitHub.
+process.env.OCTTUM_GH = join(import.meta.dirname, 'no-gh')
 export const CLI = join(import.meta.dirname, '..', 'src', 'cli', 'main.ts')
 export const has = (file: string) => `test -f ${file}`
 

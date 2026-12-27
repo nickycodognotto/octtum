@@ -1,7 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { Ending } from '../core/finish.ts'
+import type { PullText } from '../core/pull-text.ts'
 import type { RunState } from '../core/state.ts'
 import { api } from './api.ts'
+import { GitHub } from './GitHub.tsx'
 import { plural, t } from './i18n.ts'
 import { Problem, useAction, useLoad } from './parts.tsx'
 
@@ -55,21 +57,53 @@ const Way = ({ title, text, done, children }: { title: string; text: string; don
   <li><div><strong className={done ? 'good' : undefined}>{done && '✓ '}{title}</strong><span className="dim">{text}</span></div>{children}</li>
 )
 
-function PrForm({ state, plans, titles, busy, send, close, label }: { state: RunState; plans: string[]; titles: string[]; busy: boolean; send: (text: { title: string; body: string; plans: boolean }) => void; close: () => void; label: string }) {
-  const [title, setTitle] = useState(() => { const all = titles.join(', '); return all.length > 100 ? `${all.slice(0, 99)}…` : all })
-  const [body, setBody] = useState(() => {
+type Sent = PullText & { plans: boolean; byHand?: boolean }
+/** The AI writes the text, the person reads it, changes what they want and sends it. */
+function PrForm({ state, plans, titles, busy, send, close, label }: { state: RunState; plans: string[]; titles: string[]; busy: boolean; send: (text: Sent) => void; close: () => void; label: string }) {
+  const path = `/api/runs/${state.id}/pulltext`
+  const [text, setText] = useState<PullText>()
+  const [round, setRound] = useState(0)
+  const [error, setError] = useState<Error>()
+  const [connected, setConnected] = useState(false)
+  const [without, setWithout] = useState(true)
+  const simple = (): PullText => {
+    const all = titles.join(', ')
     const proofs = state.definitions.filter((d) => state.tasks[d.id]!.status === 'verified').flatMap((d) => d.acceptance.flatMap((c) => (c.proves?.length ? c.proves : [c.name])))
     const list = (items: string[]) => items.map((x) => `- ${x}`).join('\n')
-    return `## ${t('prWhat')}\n${list(titles)}\n\n## ${t('prProof')}\n${list([...new Set(proofs)])}\n`
-  })
-  const [without, setWithout] = useState(true)
-  const submit = (event: FormEvent) => { event.preventDefault(); send({ title, body, plans: !without }) }
+    return { title: all.length > 100 ? `${all.slice(0, 99)}…` : all, body: `## ${t('prWhat')}\n${list(titles)}\n\n## ${t('prProof')}\n${list([...new Set(proofs)])}\n` }
+  }
+  useEffect(() => {
+    let current = true
+    setText(undefined)
+    setError(undefined)
+    // What the person has already begun to write stays.
+    api<PullText>(path, {}).then((written) => { if (current) setText((mine) => mine ?? written) }, (e: Error) => { if (current) { setError(e); setText((mine) => mine ?? simple()) } })
+    return () => { current = false }
+  }, [path, round])
+  const stop = () => { if (!text) void api(path, { stop: true }).catch(() => {}) }
+  const mine = () => { stop(); setText(simple()) }
+  if (!text) return (
+    <div className="pr">
+      <p role="status" className="doing">{t('prWriting')}<i /></p>
+      <div className="row"><button type="button" onClick={mine}>{t('prByMe')}</button><button type="button" onClick={() => { stop(); close() }}>{t('cancelEdit')}</button></div>
+    </div>
+  )
+  const { title, body } = text
+  const go = (byHand?: boolean) => send({ title, body, plans: !without, byHand })
+  const submit = (event: FormEvent) => { event.preventDefault(); go() }
   return (
     <form className="pr" onSubmit={submit}>
-      <label>{t('prTitle')}<input type="text" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <label>{t('prBody')}<textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      {error && <Problem error={error} />}
+      <label>{t('prTitle')}<input type="text" required maxLength={200} value={title} onChange={(e) => setText({ title: e.target.value, body })} /></label>
+      <label>{t('prBody')}<textarea rows={16} value={body} onChange={(e) => setText({ title, body: e.target.value })} /></label>
       {plans.length > 0 && <label className="inline"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} />{t('leavePlans', { folders: plans.join(', ') })}</label>}
-      <div className="row"><button type="submit" className="primary" disabled={busy}>{label}</button><button type="button" disabled={busy} onClick={close}>{t('cancelEdit')}</button></div>
+      <GitHub onState={setConnected} />
+      <div className="row">
+        {connected && <button type="submit" className="primary" disabled={busy}>{label}</button>}
+        {!connected && <button type="button" disabled={busy || !title.trim()} onClick={() => go(true)}>{t('prByHand')}</button>}
+        <button type="button" disabled={busy} onClick={() => setRound((n) => n + 1)}>{t('prAgain')}</button>
+        <button type="button" disabled={busy} onClick={close}>{t('cancelEdit')}</button>
+      </div>
     </form>
   )
 }

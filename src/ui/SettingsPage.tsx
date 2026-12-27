@@ -5,6 +5,7 @@ import { api } from './api.ts'
 import { setLang, t, useLang, type Lang } from './i18n.ts'
 import { Problem, useAction, useLoad } from './parts.tsx'
 import { Connections } from './Connections.tsx'
+import { GitHub } from './GitHub.tsx'
 import { Checks } from './Start.tsx'
 
 export function SettingsPage({ status, reload }: { status: Status; reload: () => void }) {
@@ -29,6 +30,10 @@ export function SettingsPage({ status, reload }: { status: Status; reload: () =>
       </div>
       {save.error && <Problem error={save.error} />}
       <Connections />
+      <section>
+        <h2>GitHub</h2>
+        <GitHub />
+      </section>
       <section>
         <h2>{t('programs')}</h2>
         <Checks status={status} all tools />
