@@ -2,7 +2,7 @@
 
 Haiku alone, Haiku reviewed by Opus, and Sonnet alone, on the same five tasks.
 
-Status: finished on 2026-12-26, 45 executions. Not published yet. Full report: `results/report.md`.
+Status: finished on 2026-12-26, 45 executions. Closed. Full report: `results/report.md`.
 
 ## Result
 | | Haiku | Haiku + Opus reviewer | Sonnet |
@@ -28,24 +28,12 @@ The reviewer replaced that second attempt in one task. Sonnet was the fastest.
   were repeated, whether they had passed (7) or failed (10), and 3 cut short when the round was stopped. The other
   executions were kept.
 - Haiku with a reviewer also gets an extra pass; this design cannot separate the two.
-- The author of the tasks, tests and reference solutions is an AI (Claude). A human review of the tests is pending.
+- The author of the tasks, tests and reference solutions is an AI (Claude). No person reviewed the tests.
 
 ## Contents
-- Tasks, hidden tests and `experiment/experiment.yaml` are in the `octtum-demo` repository (a small booking API).
-- `reference/` has one solution per task, kept away from the agents' repository. They prove that every task can be
+- The project used (a small booking API, with the tasks and the hidden tests) was not kept, so the experiment cannot be
+  repeated from here. What remains are the reports and the reference solutions.
+- `reference/` has one solution per task, kept away from the agents' repository. They proved that every task could be
   solved.
 - `pilots/` keeps the reports of the pilots. Pilot 1 asked whether a reviewer improves a Sonnet dev: all 15
   executions passed at the first attempt in every configuration, so the question was changed.
-
-## Rehearse without quota
-In a clone of `octtum-demo`:
-
-    OCTTUM_CLAUDE=<octtum>/experiments/cheap-dev-good-reviewer/reference-agent.mjs octtum compare experiment/pilot.yaml --yes
-
-Every execution must be verified.
-
-## Run
-    octtum compare experiment/pilot.yaml        # 15 executions, 1 repetition
-    octtum compare experiment/experiment.yaml   # 45 executions, 3 repetitions
-
-The pilot only checks the difficulty of the tasks. Its results are not part of the final ones.
