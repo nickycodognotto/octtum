@@ -5,7 +5,7 @@ import { api } from './api.ts'
 import { plural, say, t, type Key } from './i18n.ts'
 import { Problem, useAction, useLoad } from './parts.tsx'
 import { canRun, Checks } from './Start.tsx'
-import { inOrder } from './view.ts'
+import { compact, inOrder, money } from './view.ts'
 
 const MODELS: [string, Key][] = [['', 'defaultModel'], ['haiku', 'haiku'], ['sonnet', 'sonnet'], ['opus', 'opus']]
 const EXAMPLE = `---
@@ -197,11 +197,17 @@ function Review({ request, back, status }: { request: StartRequest; back: () => 
         <ul>{(plan.configs ?? (request.kind === 'tasks' ? [{ name: '', model: request.setup.model, reviewer: request.setup.reviewer }] : [])).map((c) =>
           <li key={c.name}>{c.name && <strong>{c.name}: </strong>}{t('devWork')}: {model(c.model)}. {t('reviewer')}: {c.reviewer ? model(c.reviewer) : t('noReviewer')}.</li>)}</ul>
       </section>
+      {request.kind === 'tasks' && <section>
+        <h3>{t('expected')}</h3>
+        <p>{plan.estimate ? t('expectedText', { from: money(plan.estimate.from), to: money(plan.estimate.to), a: compact(plan.estimate.tokensFrom), b: compact(plan.estimate.tokensTo), n: plan.estimate.based }) : t('expectedNone')}</p>
+        {plan.estimate && <p className="dim">{t('costNote')}</p>}
+      </section>}
       <Checks status={status} all={false} />
       <section>
         <h3>{t('tasks')}</h3>
         <p>{t('trust')}</p>
         {plan.setup && <p>{t('setupCommand')} <code>{plan.setup}</code></p>}
+        {plan.allTests && <p>{t('allAtEnd')} <code>{plan.allTests}</code></p>}
         <ul className="plan">{inOrder(plan.tasks).map((task) => <li key={task.id}>
           <strong>{task.title}</strong>
           {task.dependsOn.length > 0 && <div className="dim">{t('waitsFor')}: {task.dependsOn.map((d) => plan.tasks.find((x) => x.id === d)?.title ?? d).join(', ')}</div>}

@@ -1,7 +1,8 @@
 appId: io.github.nickycodognotto.octtum
 productName: Octtum
 copyright: Copyright (c) 2026 Octtum contributors
-artifactName: Octtum-${version}-${os}-${arch}.${ext}
+# Without the version, so that the links to the last release never change.
+artifactName: Octtum-${os}-${arch}.${ext}
 directories:
   # The ending keeps the Mac's search (Spotlight) out, or every build would show up as one more Octtum.
   output: dist/installers.noindex

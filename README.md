@@ -2,27 +2,41 @@
 
 # Octtum
 
-Runs a folder of task specs with parallel Claude Code agents, and calls a task done only when its acceptance
-commands pass.
+Several AI agents work on your project at the same time, and a task is done only when its tests pass.
+A desktop app for macOS, Windows and Linux. Free and open source.
 
-> Status: the runner (001), the harness comparison (002), the interface (004), the desktop app (005), any AI (006) and the Architect (007) work. The public experiment (003)
-> is not published yet. 
+## Download
+| System | File |
+|---|---|
+| macOS, Apple chip | [Octtum-mac-arm64.dmg](https://github.com/nickycodognotto/octtum/releases/latest/download/Octtum-mac-arm64.dmg) |
+| macOS, Intel | [Octtum-mac-x64.dmg](https://github.com/nickycodognotto/octtum/releases/latest/download/Octtum-mac-x64.dmg) |
+| Windows | [Octtum-win-x64.exe](https://github.com/nickycodognotto/octtum/releases/latest/download/Octtum-win-x64.exe) |
+| Linux, Debian or Ubuntu | [Octtum-linux-amd64.deb](https://github.com/nickycodognotto/octtum/releases/latest/download/Octtum-linux-amd64.deb) |
+| Linux, others | [Octtum-linux-x86_64.AppImage](https://github.com/nickycodognotto/octtum/releases/latest/download/Octtum-linux-x86_64.AppImage) |
+
+The system shows a warning the first time, because there is no paid certificate yet: [how to open it](docs/INSTALL.md).
+You also need [git](https://git-scm.com) and [Claude Code](https://claude.com/claude-code), logged in. The first screen says what is missing.
+
+> Early version. It was used on real projects on a Mac with Claude. On Windows and Linux only the automatic tests have run, and
+> other AIs were tested with a simulated service.
 
 ## How it works
-1. You write tasks as Markdown files with acceptance commands.
-2. Each task runs in its own git worktree and branch, in dependency order, a few at a time.
-3. Octtum runs the commands itself. A failure goes back to the agent, up to 2 times; then it needs you.
-4. You review the work. At the end the app can merge it into your branch or open a pull request, only when you ask.
-
-## The app
-Octtum has its own window, for macOS, Windows and Linux. There is no public download yet: see `docs/INSTALL.md`.
-From this folder: `npm install && npm run app`.
+1. You tell the Architect your idea. It writes the tasks and the tests that prove them, and you approve the plan.
+2. Each task runs in its own copy of the project (a git worktree and branch), in order of dependency, a few at a time.
+3. Octtum runs the tests itself. A failure goes back to the agent, up to 2 times; then it needs you.
+4. You review the work. Merging it or opening a pull request happens only when you ask, after the tests run on everything together.
 
 ## The Architect
 No specs yet? Describe the idea, or add your documents, and the Architect writes the tasks and their tests with you.
 Beside the chat you see the tasks, their order and, in plain sentences, what each test checks. It works in a copy of the
 project: only when you approve are the files copied into it, in one commit. Before that, Octtum runs the tests of the plan
 to confirm that they fail today, because a test that already passes proves nothing.
+
+The tests of each task always run. If your project has more tests, Octtum asks whether all of them should run too when the work is joined.
+
+## Benchmark
+What each run used: estimated cost, tokens and time, split by stage (planning, doing, reviewing, fixing, pull request) and by task. Two runs can be
+compared side by side. After 3 tasks in a project, Octtum also says before a run how much it should use.
 
 ## Which AI
 Claude models use your login in Claude Code. In Settings you can also connect Anthropic, OpenAI, Google, OpenRouter, Ollama or any
@@ -59,6 +73,9 @@ protected:
 ---
 Add an endpoint that exports the orders of a month as CSV.
 ```
+
+The `README.md` of the folder can begin with `all_tests: <command>` and `run_all_tests: true`, between `---` lines, to run every test
+of the project when the work is joined.
 
 Optional `.octtum/config.yaml`: `concurrency` (3), `setup` (such as `npm ci`), `base`, `model`,
 `permission_mode`, `allowed_tools`, `protected`.
@@ -99,7 +116,8 @@ Your global CLAUDE.md, hooks and MCP servers are not loaded into the agents.
 ## Development
 `npm test` uses a fake Claude Code and spends no quota; the interface tests need Google Chrome.
 `npm run typecheck` checks types. `octtum ui` bundles `src/ui` when it starts: restart it to see a change.
-`npm run app` opens the app, `npm run pack` packages it and `npm run dist` makes the installers for your system.
+`npm install && npm run app` opens the app, `npm run pack` packages it and `npm run dist` makes the installers for your system.
+To publish a version, change it in `package.json` and push the tag `v<version>`.
 `OCTTUM_APP=<program> node --test test/app.test.ts` tests a packaged app.
 
 ## License

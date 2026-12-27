@@ -70,6 +70,9 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
   const thinking = working === 'thinking' || Boolean(waiting)
   const last = entries.at(-1)
   const answers = !thinking && !working ? (last?.options ?? (last?.suggestion ? [last.suggestion] : [])) : []
+  const { plan } = view
+  // Octtum asks this one itself, when the person has not said it and nothing else is being asked.
+  const asks = !working && !waiting && !busy && !answers.length && Boolean(plan?.tasks.length) && !plan!.problems.length && Boolean(plan!.allTests) && plan!.allTests!.run === undefined
   const doing = activity && activity.kind !== 'text' ? describeActivity(activity) : undefined
   const from = Math.max(0, entries.findLastIndex((e) => e.who === 'you'))
 
@@ -120,6 +123,11 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
           {thinking && <div className="thinking" role="status"><Octopus size={64} busy travels /><span className="dim" key={doing?.text}>{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span>{view.since && working === 'thinking' && <Clock since={view.since} />}{working && <button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button>}</div>}
           {!waiting && view.unanswered && <div className="notice warn"><p>{t('unanswered')}</p><button type="button" disabled={busy} onClick={() => void act('again')}>{t('tryAgain')}</button></div>}
           {answers.length > 0 && <div className="answers" role="group" aria-label={t('chooseAnswer')}>{answers.map((a, i) => <button key={a} type="button" disabled={busy} onClick={() => void send(a, [])}><span>{a}</span>{i === 0 && answers.length > 1 && <span className="dim">{t('recommended')}</span>}</button>)}</div>}
+          {asks && <><ol className="messages"><li className="octtum"><strong>Octtum</strong><p>{t('whichTests')}</p></li></ol>
+            <div className="answers" role="group" aria-label={t('whichTests')}>
+              <button type="button" onClick={() => void act('tests', { all: true })}><span>{t('testsAll')}</span><span className="dim">{t('recommended')}</span></button>
+              <button type="button" onClick={() => void act('tests', { all: false })}><span>{t('testsOwn')}</span></button>
+            </div></>}
         </div>}
       </div>
       <form onSubmit={submit}>
@@ -155,16 +163,23 @@ function Plan({ view, busy, act }: { view: ArchitectView; busy: boolean; act: Ac
       {plan.notes && <details><summary>{t('planNotes')}</summary><pre className="prose" tabIndex={0}>{plan.notes}</pre></details>}
       {count > 0 && plan.problems.length === 0 && (
         <div className="approval">
+          {plan.allTests && (plan.allTests.run === undefined ? <p className="notice warn">{t('testsAnswer')}</p>
+            : <div className="row between"><p>{t(plan.allTests.run ? 'testsAllOn' : 'testsOwnOn')} {plan.allTests.run && <code>{plan.allTests.command}</code>}</p><button type="button" className="small" disabled={!idle} onClick={() => void act('tests', { all: !plan.allTests!.run })}>{t('change')}</button></div>)}
           {!plan.checked ? <>
             <h3>{t('checkTitle')}</h3>
             <p>{t('checkText')}</p>
             <ul>{[...new Set(plan.tasks.flatMap((x) => x.acceptance.map((c) => c.command)))].map((c) => <li key={c}><code>{c}</code></li>)}</ul>
-            <div className="row"><button type="button" className="primary" disabled={!idle} onClick={() => void act('check')}>{t(working === 'checking' ? 'checkingPlan' : 'checkPlan')}</button>
+            <div className="row"><button type="button" className="primary" disabled={!idle || (plan.allTests && plan.allTests.run === undefined)} onClick={() => void act('check')}>{t(working === 'checking' ? 'checkingPlan' : 'checkPlan')}</button>
             {working === 'checking' && <><button type="button" onClick={() => void act('stop')}>{t('stop')}</button>{view.since && <Clock since={view.since} />}</>}</div>
           </> : bad.length ? <>
             <h3>{t('checkBad')}</h3>
             <p>{t('checkBadText')}</p>
             <button type="button" className="primary" disabled={!idle} onClick={() => void fix()}>{t('askToFix')}</button>
+          </> : plan.allTests?.run && !plan.allTests.today?.passed ? <>
+            <h3>{t('allFailTitle')}</h3>
+            <p>{t('allFailText')}</p>
+            {plan.allTests.today && <details><summary>{t('output')}</summary><pre tabIndex={0}>{plan.allTests.today.output}</pre></details>}
+            <button type="button" className="primary" disabled={!idle} onClick={() => void act('tests', { all: false })}>{t('testsOwn')}</button>
           </> : <>
             <h3>{t('approveTitle')}</h3>
             <p>{t('approveText', { tasks: plural(count, 'taskCount1', 'tasksCount'), sessions: plan.sessions, files: plan.files.length })}</p>

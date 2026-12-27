@@ -5,6 +5,7 @@ import { FinishError, workOf, type Work } from './finish.ts'
 import { tryGit } from './git.ts'
 import { gh } from './github.ts'
 import { mask } from './services.ts'
+import { spent } from './spend.ts'
 import type { RunState } from './state.ts'
 
 export type PullText = { title: string; body: string }
@@ -51,6 +52,7 @@ export async function writePullText(repo: string, state: RunState, signal: Abort
     cwd: repo, prompt: `${BRIEF}\n\n${await material(repo, state, signal)}`, model: state.config.harness.model, permissionMode: 'dontAsk', allowedTools: [], onlyTools: [],
     instructions: { source: 'project' }, timeoutMs: 4 * 60_000, signal, rawLog: join(dir, 'pull.jsonl'), home: join(dir, 'pull'), onEvent: () => {},
   })
+  spent(repo, { part: 'pull', run: state.id }, result)
   const text = result.outcome === 'done' ? readPullText(mask(result.message ?? '')) : undefined
   if (text) return text
   if (result.outcome === 'limit') throw new FinishError('Claude Code usage limit reached')

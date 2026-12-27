@@ -60,6 +60,16 @@ test('tasks that ran apart are joined, checked together and brought into the bra
   assert.ok(!existsSync(join(p.repo, '.worktrees', `finish-${p.state.id}`)) && !p.git('branch').includes('joining'))
 })
 
+test('every test of the project runs when the work is joined, if the plan asks for it', async (t) => {
+  const p = await finished(t, { a: {} })
+  const state = { ...p.state, config: { ...p.state.config, allTests: 'echo old test broke; test ! -f a.txt' } }
+  const head = p.git('rev-parse', 'HEAD')
+  await assert.rejects(merge(p.repo, state, undefined, signal), (e: any) => /tests of the whole project do not/.test(e.message) && e.problems.includes('old test broke'))
+  assert.equal(p.git('rev-parse', 'HEAD'), head)
+  await merge(p.repo, state, undefined, signal, true)
+  assert.ok(existsSync(join(p.repo, 'a.txt')))
+})
+
 test('one task can be taken alone, with what it was built on', async (t) => {
   const p = await finished(t, { a: {}, b: {}, c: { deps: ['a'] } })
   await merge(p.repo, p.state, 'c', signal)

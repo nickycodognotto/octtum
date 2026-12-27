@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Architect, readAnswer } from '../src/core/architect.ts'
 import { Engine } from '../src/core/engine.ts'
-import { loadConfig, loadTasks } from '../src/core/tasks.ts'
+import { allTestsOf, loadConfig, loadTasks } from '../src/core/tasks.ts'
 import { Session } from '../src/server/session.ts'
 import { project, until, type Step } from './helpers.ts'
 
@@ -145,6 +145,34 @@ test('only an empty folder is prepared', async (t) => {
   assert.deepEqual([(await s.status()).commits, existsSync(join(folder, '.git'))], [true, true])
   await s.open(p.repo)
   await assert.rejects(s.createRepo(), /Only an empty folder/)
+})
+
+test('Octtum asks whether every test of the project runs at the end, and only accepts tests that pass today', async (t) => {
+  const readme = '---\nall_tests: sh all.sh\n---\nLeft out: login.'
+  const p = setup(t, [{ write: { ...plan('a'), 'tasks/README.md': readme }, result: 'One task.' }], { 'all.sh': 'for f in tests/*.sh; do [ -f "$f" ] && { sh $f || exit 1; }; done; test ! -f broken' })
+  let view = await p.say('An idea')
+  assert.deepEqual([view.plan!.problems, view.plan!.notes, view.plan!.allTests], [[], 'Left out: login.', { command: 'sh all.sh', run: undefined, today: undefined }])
+  await p.check()
+  await assert.rejects(p.architect.approve(), /Choose which tests/)
+  await p.architect.chooseTests(true)
+  await assert.rejects(p.architect.approve(), /Check the tests/, 'what was checked has changed')
+  view = await p.check()
+  assert.equal(view.plan!.allTests!.today!.passed, true, 'the new tests, which fail today, are not counted')
+  assert.ok(!existsSync(join(p.repo, '.worktrees', 'architect-today')) && !p.git('branch').includes('today'))
+  await p.architect.approve()
+  assert.equal(allTestsOf(join(p.repo, 'tasks')), 'sh all.sh')
+})
+
+test('tests of the project that already fail cannot be asked for at the end', async (t) => {
+  const p = setup(t, [{ write: { ...plan('a'), 'tasks/README.md': '---\nall_tests: "false"\nrun_all_tests: true\n---\nx' }, result: 'One task.' }])
+  await p.say('An idea. Run everything at the end.')
+  const view = await p.check()
+  assert.deepEqual([view.plan!.allTests!.run, view.plan!.allTests!.today!.passed], [true, false])
+  await assert.rejects(p.architect.approve(), /already fail today/)
+  await p.architect.chooseTests(false)
+  await p.check()
+  await p.architect.approve()
+  assert.equal(allTestsOf(join(p.repo, 'tasks')), undefined)
 })
 
 test('the possible answers are taken out of the message', () => {

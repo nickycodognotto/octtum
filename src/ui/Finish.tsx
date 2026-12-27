@@ -17,8 +17,10 @@ export function Finish({ state }: { state: RunState }) {
   const [sent, setSent] = useState<{ url?: string }>()
   const [doing, setDoing] = useState('')
   const action = useAction()
+  const [tried, setTried] = useState<[string, object]>()
   const go = (name: string, body = {}) => {
     setDoing(name)
+    setTried([name, body])
     return action.run(async () => { const reply = await api<{ url?: string }>(path, { action: name, ...body }); if (name === 'pr') { setSent(reply); setWriting(false) } reload() })
   }
   const end = value ?? last
@@ -34,6 +36,7 @@ export function Finish({ state }: { state: RunState }) {
       <h2>{t('whatNow')}</h2>
       {tasks.length < end.total && <p className="dim">{plural(tasks.length, 'someLeft1', 'someLeft')}</p>}
       {action.error && <Problem error={action.error} />}
+      {tried && /tests of the whole project do not/.test(action.error?.message ?? '') && <div className="row"><a className="button primary" href="#/architect">{t('askToFix')}</a><button type="button" onClick={() => void go(tried[0], { ...tried[1], skipAll: true })}>{t('joinAnyway')}</button></div>}
       <ul className="ways">
         <Way title={t('mergeInto', { branch: target })} text={merged ? t('mergedIn', { branch: target }) : t('mergeText')} done={merged}>
           {!merged && <button type="button" className="primary" disabled={busy} onClick={() => void go('merge')}>{label('merge', t('mergeShort'))}</button>}

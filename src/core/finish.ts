@@ -157,11 +157,13 @@ export async function ending(repo: string, state: RunState): Promise<Ending> {
   }
 }
 
+const ALL_FAILED = 'The checks of each task pass, but the tests of the whole project do not. Nothing in your project was changed.'
+
 /**
  * Joins the tasks in a throwaway copy and runs the checks of all of them there. Each task passed alone; together they
  * could still break one another. Nothing in the project changes before this ends well.
  */
-async function together(repo: string, state: RunState, only: string | undefined, signal: AbortSignal): Promise<{ sha: string; target: string; before?: string }> {
+async function together(repo: string, state: RunState, only: string | undefined, signal: AbortSignal, skipAll = false): Promise<{ sha: string; target: string; before?: string }> {
   const tasks = chosen(state, only)
   if (!tasks.length) throw new FinishError('No task of this run has passed yet.')
   const { target } = await targetOf(repo, state)
@@ -195,6 +197,12 @@ async function together(repo: string, state: RunState, only: string | undefined,
     }
     if (signal.aborted) throw new FinishError('Stopped before anything was joined.')
     if (failed.length) throw new FinishError('Joined, the tasks no longer pass these checks. Nothing in your project was changed.', failed)
+    const { allTests } = state.config
+    if (allTests && !skipAll) {
+      const { code, timedOut, output } = await run(allTests, 60)
+      if (signal.aborted) throw new FinishError('Stopped before anything was joined.')
+      if (code !== 0 || timedOut) throw new FinishError(ALL_FAILED, [allTests, ...output.trim().split('\n').slice(-12)])
+    }
     return { sha, target, before }
   } finally { await drop() }
 }
@@ -208,8 +216,8 @@ async function advance(repo: string, target: string, sha: string) {
   throw new FinishError(`The branch ${target} could not be updated: ${result.output.split('\n').at(-1)}`)
 }
 
-export async function merge(repo: string, state: RunState, only: string | undefined, signal: AbortSignal): Promise<void> {
-  const { sha, target, before } = await together(repo, state, only, signal)
+export async function merge(repo: string, state: RunState, only: string | undefined, signal: AbortSignal, skipAll = false): Promise<void> {
+  const { sha, target, before } = await together(repo, state, only, signal, skipAll)
   if (sha !== before) await advance(repo, target, sha)
   if (!only) keep(repo, state.id, { merged: true })
 }
@@ -224,12 +232,12 @@ async function again(repo: string, branch: string | undefined, sha: string): Pro
 }
 
 /** Sends the work and opens a pull request. From the main branch it goes in a new one, and the main one stays as it is. */
-export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string; plans?: boolean; /** Leave the last step to the page of GitHub. */ byHand?: boolean }, signal: AbortSignal): Promise<{ url?: string }> {
+export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string; plans?: boolean; /** Leave the last step to the page of GitHub. */ byHand?: boolean; /** The person saw that the tests of the whole project fail. */ skipAll?: boolean }, signal: AbortSignal): Promise<{ url?: string }> {
   const { target: goal } = await targetOf(repo, state)
   const direct = !text.byHand && Boolean((await remoteOf(repo, goal, state.id))?.github)
   // Asked before anything is sent.
   if (direct && ['missing', 'out'].includes((await githubState()).state)) throw new FinishError('Connect GitHub first.')
-  const { sha: joined, target, before } = await together(repo, state, undefined, signal)
+  const { sha: joined, target, before } = await together(repo, state, undefined, signal, text.skipAll)
   const remote = await remoteOf(repo, target, state.id)
   if (!remote) throw new FinishError('This project has no "origin" to send the work to.')
   const sha = await again(repo, remote.branch === target ? undefined : remote.branch, text.plans ? joined : await withoutPlans(repo, joined))

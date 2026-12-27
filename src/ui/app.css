@@ -118,6 +118,8 @@ td.num { white-space: nowrap; }
 .marks { display: flex; flex-wrap: wrap; gap: 6px; }
 .marks a { display: grid; place-items: center; width: 30px; height: 28px; border: 1px solid var(--line); border-radius: 3px; }
 .marks a:hover { border-color: var(--text); }
+/* The font puts a gap around the comma in figures of equal width. */
+.facts, .bench td { font-variant-numeric: normal; }
 .report td { min-width: 130px; overflow-wrap: anywhere; } .report tbody th { color: var(--dim); }
 .meter { display: block; height: 6px; margin-top: 6px; background: var(--busy); }
 
@@ -301,3 +303,7 @@ textarea.code { font-family: var(--mono); font-size: 12.5px; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.25s; }
 @media (max-width: 1000px) { .drawer { position: absolute; inset: 0 0 0 auto; z-index: 5; max-width: 100%; box-shadow: -14px 0 40px rgb(0 0 0 / 0.45); } .inside { max-width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .inside, .finish, .messages li, .answers button, .thinking > .dim { animation: none !important; } }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 32px; margin: 18px 0 8px; }
+.facts > div { padding: 12px 0; border-top: 1px solid var(--line); } .facts dt { color: var(--dim); font-size: 14px; } .facts dd { margin: 2px 0 0; } .facts strong { font-size: 24px; font-weight: 600; } .facts .dim { display: block; font-size: 13px; }
+ .bench th[scope='row'] { min-width: 220px; color: var(--text); } .bench .weight { width: 34%; min-width: 150px; } .bench [aria-current] { background: var(--card); }
+.bench .meter { background: var(--good); min-width: 2px; }

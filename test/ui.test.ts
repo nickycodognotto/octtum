@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
+import { benchmark, estimate } from '../src/core/benchmark.ts'
+import { loadConfig } from '../src/core/tasks.ts'
 import { exportRecording } from '../src/server/recording.ts'
 import { startServer } from '../src/server/server.ts'
 import { aiOf, placeBlocks, placeTasks, viewOf } from '../src/ui/view.ts'
@@ -158,6 +160,66 @@ test('a merged run offers to delete the task files that the Architect wrote', ne
   await page.getByText('tasks').first().waitFor()
   assert.equal(await page.getByRole('link', { name: 'Preparar a execução' }).count(), 0)
   await page.waitForLoadState('networkidle')
+  assert.deepEqual(problems, [])
+})
+
+test('the benchmark says what each run used, what weighed in it and how two runs compare', needsChrome, async (t) => {
+  const p = project(t, { a: {}, b: { checks: ['test -f b.txt && test -f more.txt'], steps: [{ write: { 'b.txt': 'x' } }, { write: { 'b.txt': 'x', 'more.txt': 'x' } }] } }, { config: 'reviewer: { model: opus }\n' })
+  const run = async () => { const engine = await p.create(); const { id } = await engine.start(); engine.close(); return id }
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  const at = (hash: string) => page.goto(`${new URL(server.url).origin}/${hash}`)
+  await at('#/benchmark')
+  await page.getByText('Ainda não há o que medir').waitFor()
+  const first = await run()
+  mkdirSync(join(p.repo, '.octtum'), { recursive: true })
+  const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }
+  writeFileSync(join(p.repo, '.octtum', 'spend.jsonl'), [{ at: '2026-01-01T00:00:00Z', part: 'architect', folder: 'tasks', usage, ms: 60_000, costUsd: 3 }, { at: '2026-01-01T00:01:00Z', part: 'plan', folder: 'tasks', tasks: ['a', 'b'] }, { at: '2026-01-01T00:02:00Z', part: 'pull', run: first, usage, ms: 1000, costUsd: 0.5 }].map((x) => JSON.stringify(x) + '\n').join(''))
+  const second = await run()
+  const { runs } = benchmark(p.repo)
+  assert.deepEqual(runs.map((r) => r.id), [second, first])
+  const stages = (i: number) => [...new Set(runs[i]!.parts.map((x) => x.stage))].sort()
+  assert.deepEqual([stages(0), stages(1)], [['make', 'review'], ['architect', 'fix', 'make', 'pull', 'review']], 'a plan belongs to the first run of its tasks')
+  assert.equal(estimate(p.repo, 2, loadConfig(p.repo))!.based, 4)
+  await page.reload()
+  await page.getByText('A conversa com o Arquiteto não foi medida').waitFor()
+  await page.locator(`a[href="#/benchmark/${first}"]`).click()
+  await page.getByText('Planejar com o Arquiteto').waitFor()
+  await page.getByText('Texto do PR').waitFor()
+  await page.getByLabel('Comparar com').first().selectOption(second)
+  await page.getByText('Custo por tarefa').waitFor()
+  assert.deepEqual(await audit(page), [])
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'bench.png'), fullPage: true })
+  await at('#/new?folder=tasks&step=3')
+  await page.getByText(/4 tarefas já feitas neste projeto/).waitFor()
+  assert.deepEqual(problems, [])
+})
+
+test('in the chat, one click says which tests run at the end', needsChrome, async (t) => {
+  const p = project(t, {}, { files: { 'all.sh': 'true' } })
+  const task = '---\nid: a\ntitle: Tarefa a\nacceptance:\n  - name: testes\n    command: sh tests/a.sh\n    proves: [O arquivo a existe.]\nprotected: [tests/a.sh]\n---\nCrie a.\n'
+  writeFileSync(join(p.fake, 'architect.json'), JSON.stringify([{ write: { 'tasks/a.md': task, 'tests/a.sh': 'test -f a.txt', 'tasks/README.md': '---\nall_tests: sh all.sh\n---\nNada ficou de fora.' }, result: 'Uma tarefa.' }]))
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  await page.goto(`${new URL(server.url).origin}/#/architect`)
+  await page.getByLabel('Mensagem', { exact: true }).fill('Quero a')
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click()
+  const yes = page.getByRole('button', { name: /Sim, todos os testes/ })
+  await yes.waitFor()
+  assert.ok(await page.getByRole('button', { name: 'Conferir os testes' }).isDisabled())
+  assert.deepEqual(await audit(page), [])
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'ask.png') })
+  await yes.click()
+  await page.getByText('No final, rodam todos os testes do projeto').waitFor()
+  await page.getByRole('button', { name: 'Conferir os testes' }).click()
+  await page.getByRole('button', { name: 'Aprovar o plano' }).click()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByText('Ao juntar o trabalho, rodam também').waitFor()
+  await page.getByText('Ainda não há previsão').waitFor()
   assert.deepEqual(problems, [])
 })
 

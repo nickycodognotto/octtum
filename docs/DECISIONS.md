@@ -262,3 +262,23 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
   the key. Git config is not changed: `gh` only answers for the push of this branch. Without it, the page of GitHub opens already filled in.
 - An error is always shown. Before, the app looked for `gh` with the list of folders from before it had found the person's programs, so it was never
   found, and that was silent.
+
+## ADR-048 — A benchmark of what each run used
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: a page adds up cost, tokens and time of each run by stage and by task, and compares two runs. The conversation with the Architect counts in the
+  first run of its plan, and so does the text of the pull request. It is all read from files in `.octtum/`, on this computer.
+- Shares follow the estimated cost, because a token read from the cache is much cheaper than a written one. When a service does not say the cost, tokens do.
+- The forecast before a run is the middle half of what verified tasks used in the same project with the same models. It needs 3 of them.
+
+## ADR-049 — Every test of the project at the end is a choice
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: the checks of each task always run. The Architect only says which command runs every test, and Octtum asks the person, with one click,
+  whether it runs when the work is joined. The answer is in the README of the plan. If the person already said it to the Architect, nothing is asked.
+- The command has to pass before any work, in a copy without the new tests. At the end, a failure stops the join, and the person can still go on,
+  because old tests can be unstable.
+
+## ADR-050 — Releases from a tag, unsigned
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: a tag `v<version>` tests and packages on the three systems and publishes the installers on GitHub, with checksums. File names have no version,
+  so links to the last release never change. There is no automatic update.
+- Without a paid certificate macOS and Windows warn on the first opening. `docs/INSTALL.md` says how to go on.

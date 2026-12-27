@@ -11,6 +11,7 @@ import type { Status } from '../server/session.ts'
 import { ArchitectPage } from './ArchitectPage.tsx'
 import { Begin } from './Begin.tsx'
 import { api, desktop } from './api.ts'
+import { BenchmarkPage } from './BenchmarkPage.tsx'
 import { t, useLang } from './i18n.ts'
 import { Monitor } from './Monitor.tsx'
 import { NewRun } from './NewRun.tsx'
@@ -94,7 +95,7 @@ function App() {
   const known = status ?? last
   if (screen === 'run' && run) return <Live run={run} path={rest} project={known?.name ?? ''} />
   const home = screen === 'projects' || (desktop && screen === '' && known && !known.folder)
-  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'tutorial' ? 'tutorial' : screen === 'new' ? 'new' : screen === 'architect' ? 'architect' : 'start'
+  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'tutorial' ? 'tutorial' : screen === 'new' ? 'new' : screen === 'architect' ? 'architect' : screen === 'benchmark' ? 'benchmark' : 'start'
   return (
     <Shell project={known?.name ?? ''} page={page} run={known?.runs[0]?.id} needs={known?.runs[0]?.comparison ? 0 : known?.runs[0]?.counts.needs_human} reload={reload}>
       {error ? <main className="page"><h1>{t('failedLoad')}</h1><Problem error={error} retry={reload} /></main>
@@ -102,6 +103,7 @@ function App() {
         : home ? <Projects status={known} reload={reload} />
         : screen === 'settings' && desktop ? <SettingsPage status={known} reload={reload} />
         : screen === 'tutorial' ? <Tutorial open={Boolean(known.folder)} />
+        : screen === 'benchmark' && known.repo ? <BenchmarkPage key={known.repo} run={run} other={new URLSearchParams(search).get('with') ?? ''} />
         : screen === 'begin' ? <Begin status={known} reload={reload} />
         : screen === 'architect' && known.repo && known.commits ? <ArchitectPage key={known.repo} status={known} documents={new URLSearchParams(search).has('documents')} />
         : screen === 'architect' ? <Begin status={known} reload={reload} />

@@ -33,6 +33,7 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   if (path === 'GET /api/architect') return session.architect.view()
   const talk = /^POST \/api\/architect\/(\w+)$/.exec(path)?.[1]
   if (talk) return architect(session, talk, body)
+  if (path === 'GET /api/benchmark') return session.benchmark()
   if (path === 'GET /api/github') return session.github.info()
   if (path === 'POST /api/github/connect') return session.github.start()
   if (path === 'POST /api/github/cancel') { await session.github.cancel(); return session.github.info() }
@@ -61,6 +62,7 @@ async function architect(session: Session, action: string, body: any): Promise<u
     case 'again': await architect.again(); break
     case 'stop': await architect.stop(); break
     case 'edit': await architect.edit(String(body.path), String(body.text)); break
+    case 'tests': await architect.chooseTests(body.all === true); break
     case 'check': await architect.check(); break
     case 'approve': await architect.approve(); break
     default: throw new UserError('Not found.')

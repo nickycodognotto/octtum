@@ -39,7 +39,7 @@ export async function ignoreLocally(repo: string) {
   const common = await git(repo, 'rev-parse', '--git-common-dir')
   const file = join(isAbsolute(common) ? common : join(repo, common), 'info', 'exclude')
   const current = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const missing = ['/.worktrees/', '/.octtum/runs/', '/.octtum/architect/'].filter((line) => !current.split('\n').includes(line))
+  const missing = ['/.worktrees/', '/.octtum/runs/', '/.octtum/architect/', '/.octtum/spend.jsonl'].filter((line) => !current.split('\n').includes(line))
   if (!missing.length) return
   mkdirSync(dirname(file), { recursive: true })
   appendFileSync(file, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`)

@@ -56,6 +56,7 @@ export function Side({ project: named, page, run, needs = 0, comparison, reload 
     {live && link('#/', 'start', t('start'), <Glyph name="home" />)}
     {live && link('#/architect', 'architect', t('architect'), <Glyph name="chat" />)}
     {run && link(`#/run/${run}`, 'monitor', t('navRun'), <Glyph name="run" />, needs > 0 && <span className="warn badge"><span aria-hidden="true">! {needs}</span><span className="hidden">, {t('stNeeds')}: {needs}</span></span>)}
+    {live && link('#/benchmark', 'benchmark', t('benchmark'), <Glyph name="report" />)}
     {run && comparison && link(`#/run/${run}/report`, 'report', t('report'), <Glyph name="report" />)}
   </div>
   const others = (app?.recent ?? []).filter((r) => !r.missing && r.path !== app?.open)

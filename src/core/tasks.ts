@@ -37,6 +37,8 @@ export type Config = {
   base?: string
   protected: string[]
   harness: Harness
+  /** Runs every test of the project when the work is joined, besides the checks of each task. */
+  allTests?: string
 }
 export type Experiment = {
   name: string
@@ -108,6 +110,28 @@ export function parseTask(text: string, where: string, problems: string[]): Task
     acceptance: (list as Criterion[]).map(({ name, command, proves }) => ({ name, command, ...(proves ? { proves } : {}) })),
     protected: globs as string[], timeoutMinutes: time as number, verifyTimeoutMinutes: verify as number,
   }
+}
+
+const FRONT = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
+export type PlanOptions = { /** What runs every test of the project. */ command?: string; /** Whether the person wants that at the end. Absent: nobody asked yet. */ run?: boolean }
+/** The README of a plan can begin with choices for the whole plan. */
+export function readPlanOptions(readme: string, problems: string[] = []): PlanOptions & { text: string } {
+  const match = FRONT.exec(readme)
+  if (!match) return { text: readme }
+  const where = 'README.md'
+  const raw = readYaml(match[1]!, where, problems)
+  unknownKeys(raw, ['all_tests', 'run_all_tests'], where, problems)
+  const { all_tests: command, run_all_tests: run } = raw
+  if (command !== undefined && !isText(command)) problems.push(`${where}: "all_tests" must be text`)
+  if (run !== undefined && typeof run !== 'boolean') problems.push(`${where}: "run_all_tests" must be text, true or false`)
+  return { command: isText(command) ? command : undefined, run: typeof run === 'boolean' ? run : undefined, text: readme.slice(match[0].length).trimStart() }
+}
+export const writePlanOptions = (readme: string, { command, run }: PlanOptions) => `---\nall_tests: ${JSON.stringify(command)}\nrun_all_tests: ${run}\n---\n${readPlanOptions(readme).text}`
+/** The command for the end, when the plan of these tasks asks for it. */
+export function allTestsOf(folder: string): string | undefined {
+  const file = existsSync(folder) && readdirSync(folder).find((f) => f.toLowerCase() === 'readme.md')
+  const { command, run } = file ? readPlanOptions(readFileSync(join(folder, file), 'utf8')) : {}
+  return run ? command : undefined
 }
 
 function findCycle(tasks: Map<string, Task>): string[] | undefined {

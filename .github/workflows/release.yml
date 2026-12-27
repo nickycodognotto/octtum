@@ -1,0 +1,31 @@
+# Publishes a version: push a tag such as v0.1.0. Nothing is published unless every test passes on the three systems.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: write, actions: read }
+    env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag is the version of the app
+        run: test "$TAG" = "v$(node -p "require('./package.json').version")"
+      - name: Installers of the three systems
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir parts
+          mkdir files && find parts -type f -exec mv {} files/ \;
+          cd files
+          for f in $(cat ../.github/downloads.txt); do test -s "$f" || { echo "missing: $f"; ls; exit 1; }; done
+          sha256sum $(cat ../.github/downloads.txt) > SHA256SUMS.txt
+      - name: Publish
+        run: |
+          case "$TAG" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          cd files && gh release create "$TAG" $(cat ../.github/downloads.txt) SHA256SUMS.txt --verify-tag "$kind" --title "Octtum ${TAG#v}" --notes-file ../docs/RELEASE.md

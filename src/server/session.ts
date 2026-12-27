@@ -8,12 +8,13 @@ import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
 import { ending, FinishError, merge, pullRequest, dropPlans, type Ending } from '../core/finish.ts'
+import { benchmark, estimate, keepEstimate, type Benchmark, type Estimate } from '../core/benchmark.ts'
 import { GitHubLogin } from '../core/github.ts'
 import { writePullText, type PullText } from '../core/pull-text.ts'
 import { connected } from '../core/services.ts'
 import { createRepo, git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
-import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
+import { allTestsOf, loadConfig, loadExperiment, loadTasks, matrix, ValidationError, type Config, type Experiment, type Harness, type Task } from '../core/tasks.ts'
 
 /** Who can act on a run: this interface, a terminal, or nobody because it is not running. */
 export type Control = 'here' | 'terminal' | 'idle'
@@ -29,6 +30,10 @@ export type Plan = {
   sessions: number
   concurrency: number
   setup?: string
+  /** Runs when the work is joined. */
+  allTests?: string
+  /** What tasks like these used before. */
+  estimate?: Estimate
   /** Setups that fit these tasks. Not for comparisons, where the setups are the question. */
   advice?: Advice
   configs?: { name: string; model?: string; reviewer?: string }[]
@@ -217,7 +222,7 @@ export class Session {
     if (!whole(request.concurrency, 10)) throw new UserError('Choose between 1 and 10 agents at the same time.')
     const folder = inside(request.folder)
     const tasks = loadTasks(folder)
-    if (request.kind === 'tasks') return { tasks, source: tasks, config: { ...config, concurrency: request.concurrency, harness: harness(request.setup) } }
+    if (request.kind === 'tasks') return { tasks, source: tasks, config: { ...config, concurrency: request.concurrency, harness: harness(request.setup), allTests: allTestsOf(folder) } }
     if (!whole(request.repetitions, 10)) throw new UserError('Choose between 1 and 10 repetitions.')
     const problems = tasks.filter((t) => t.dependsOn.length).map((t) => `${t.id}: "depends_on" is not allowed in a comparison; tasks must be independent`)
     const names = request.setups.map((s) => (s.name ?? '').trim())
@@ -235,7 +240,7 @@ export class Session {
     const { tasks, source, config, comparison } = await this.prepare(request)
     return {
       tasks: source.map(({ id, title, dependsOn, acceptance }) => ({ id, title, dependsOn, acceptance })),
-      executions: tasks.length, concurrency: config.concurrency, setup: config.setup, advice: comparison ? undefined : advise(source, loadConfig(this.root, this.usualConcurrency).concurrency),
+      executions: tasks.length, concurrency: config.concurrency, setup: config.setup, allTests: config.allTests, estimate: comparison ? undefined : estimate(this.root, tasks.length, config), advice: comparison ? undefined : advise(source, loadConfig(this.root, this.usualConcurrency).concurrency),
       sessions: tasks.reduce((n, t) => n + maxSessions(t.cell ? comparison!.harnesses[t.cell.config]! : config.harness), 0),
       configs: comparison && Object.entries(comparison.harnesses).map(([name, h]) => ({ name, model: h.model, reviewer: h.reviewer && (h.reviewer.model ?? 'default') })),
     }
@@ -244,7 +249,9 @@ export class Session {
   async start(request: StartRequest): Promise<string> {
     const { tasks, config, comparison } = await this.prepare(request)
     await this.ready(modelsOf(config, comparison))
+    const before = comparison ? undefined : estimate(this.root, tasks.length, config)
     const engine = await Engine.create(this.root, tasks, config, undefined, comparison)
+    keepEstimate(engine.log.dir, before)
     this.drive(engine)
     return engine.log.run
   }
@@ -327,16 +334,18 @@ export class Session {
 
   ending(run: string): Promise<Ending> { return ending(this.root, this.state(run)) }
 
+  benchmark(): Benchmark { return benchmark(this.root) }
+
   /** Takes the work of a run into the project, or sends it. Only when the person asks, one at a time. */
-  async finish(run: string, action: string, { task, title, body, plans, byHand }: { task?: unknown; title?: unknown; body?: unknown; plans?: unknown; byHand?: unknown }): Promise<{ url?: string }> {
+  async finish(run: string, action: string, { task, title, body, plans, byHand, skipAll }: { skipAll?: unknown; task?: unknown; title?: unknown; body?: unknown; plans?: unknown; byHand?: unknown }): Promise<{ url?: string }> {
     const state = this.state(run)
     if (state.comparison) throw new UserError('The work of a comparison is not meant to be merged.')
     if (this.finishing) throw new UserError('Octtum is already joining the work of a run. Wait for it to end.')
     const repo = this.root
     const abort = new AbortController()
     const work = async () => {
-      if (action === 'merge') return void (await merge(repo, state, task ? String(task) : undefined, abort.signal))
-      if (action === 'pr') return pullRequest(repo, state, { title: String(title ?? '').trim().slice(0, 200) || state.definitions[0]!.title, body: String(body ?? '').slice(0, 20_000), plans: plans === true, byHand: byHand === true }, abort.signal)
+      if (action === 'merge') return void (await merge(repo, state, task ? String(task) : undefined, abort.signal, skipAll === true))
+      if (action === 'pr') return pullRequest(repo, state, { title: String(title ?? '').trim().slice(0, 200) || state.definitions[0]!.title, body: String(body ?? '').slice(0, 20_000), plans: plans === true, byHand: byHand === true, skipAll: skipAll === true }, abort.signal)
       if (action === 'plans') return void (await dropPlans(repo, state))
       if (action === 'clean') {
         if (this.control(run) !== 'idle') throw new UserError('The run is still in progress.')

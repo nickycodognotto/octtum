@@ -10,7 +10,7 @@ import { keepAwake } from '../core/exec.ts'
 import { inRepo, isDirty, repoRoot } from '../core/git.ts'
 import { RunLog, type RunState, type TaskState } from '../core/log.ts'
 import { writeReport } from '../core/report.ts'
-import { loadConfig, loadExperiment, loadTasks, matrix, ValidationError } from '../core/tasks.ts'
+import { allTestsOf, loadConfig, loadExperiment, loadTasks, matrix, ValidationError } from '../core/tasks.ts'
 
 const HELP = `octtum - run task specs with parallel Claude Code agents and verify the results
 
@@ -144,7 +144,7 @@ async function main(argv: string[]): Promise<number> {
 
   if (command === 'check' || command === 'run') {
     const tasks = loadTasks(resolve(target))
-    const config = loadConfig(repo)
+    const config = { ...loadConfig(repo), allTests: allTestsOf(resolve(target)) }
     const problem = await modelsProblem(modelsOf(config), repo)
     if (problem) throw new Error(problem)
     if (await isDirty(repo)) console.warn('Warning: you have uncommitted changes. Agents only see committed files.\n')
