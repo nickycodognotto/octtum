@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, app: dist/installers/mac-arm64/Octtum.app/Contents/MacOS/Octtum }
-          - { os: windows-latest, app: dist/installers/win-unpacked/Octtum.exe }
-          - { os: ubuntu-latest, app: dist/installers/linux-unpacked/octtum }
+          - { os: macos-latest, app: dist/installers.noindex/mac-arm64/Octtum.app/Contents/MacOS/Octtum }
+          - { os: windows-latest, app: dist/installers.noindex/win-unpacked/Octtum.exe }
+          - { os: ubuntu-latest, app: dist/installers.noindex/linux-unpacked/octtum }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults: { run: { shell: bash } }
@@ -48,7 +48,7 @@ jobs:
         with:
           name: octtum-${{ runner.os }}
           path: |
-            dist/installers/*.dmg
-            dist/installers/*.exe
-            dist/installers/*.AppImage
-            dist/installers/*.deb
+            dist/installers.noindex/*.dmg
+            dist/installers.noindex/*.exe
+            dist/installers.noindex/*.AppImage
+            dist/installers.noindex/*.deb

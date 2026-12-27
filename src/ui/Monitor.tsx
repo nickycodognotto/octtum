@@ -1,47 +1,43 @@
 import type { RunState, TaskState } from '../core/state.ts'
-import { Graph } from './Graph.tsx'
+import { Canvas } from './Canvas.tsx'
+import { Finish } from './Finish.tsx'
 import { t } from './i18n.ts'
 import { Icon, State } from './parts.tsx'
 import { RunHeader } from './RunHeader.tsx'
 import type { RunView } from './store.ts'
-import { compact, costOf, doneCount, duration, inOrder, isMissing, latestActivity, lookOf, money, tokensOf, whyOf, type Phase, type Tone } from './view.ts'
+import { compact, costOf, doneCount, duration, inOrder, isMissing, latestActivity, lookOf, money, tokensOf, type Phase, type Tone } from './view.ts'
 
 const working = (view: RunView, task: TaskState, phase: Phase) => (task.workMs + (view.openSince[task.id] && phase === 'running' ? Math.max(0, view.now() - view.openSince[task.id]!) : 0))
 
-export function Monitor({ view, phase, recording }: { view: RunView; phase: Phase; recording: boolean }) {
+export function Monitor({ view, phase, recording, picked }: { view: RunView; phase: Phase; recording: boolean; picked?: string }) {
   const state = view.state!
   const tasks = state.definitions.map((d) => state.tasks[d.id]!)
   const needs = state.comparison ? [] : tasks.filter((x) => x.status === 'needs_human')
   const missing = state.comparison ? tasks.filter(isMissing).length : 0
   const passed = tasks.filter((x) => x.status === 'verified').length
   const reportReady = Boolean(state.comparison) && phase === 'finished'
+  const calm = needs.length === 0 && phase !== 'interrupted' && (
+    phase !== 'finished' ? !state.comparison && t('nothingNeeds')
+      : state.comparison ? (missing > 0 ? t('comparisonMissing', { n: missing }) : t('comparisonDone'))
+      : passed === tasks.length ? (tasks.length === 1 ? t('onePassed') : t('allPassed', { n: tasks.length })) : t('nothingNeeds'))
+  const header = <RunHeader view={view} phase={phase} recording={recording} primary={needs.length === 0} />
+  if (!state.comparison) return (
+    <main className="page board">
+      <div className="over">{header}
+        <p className="calm">{t('ofTasks', { done: tasks.filter((x) => x.status === 'verified' || x.status === 'cancelled').length, total: tasks.length })}. {needs.length > 0 ? <strong className="warn">{t('stNeeds')}: {needs.length}</strong> : calm}</p>
+        {!recording && phase === 'finished' && passed > 0 && <Finish state={state} />}
+      </div>
+      <Canvas view={view} phase={phase} live={!recording} picked={picked} />
+      <div className="under-canvas"><Progress state={state} phase={phase} /><Table view={view} phase={phase} /></div>
+    </main>
+  )
   return (
     <main className="page wide">
-      <RunHeader view={view} phase={phase} recording={recording} primary={needs.length === 0} />
-      {needs.length > 0 && (
-        <section className="needs" aria-labelledby="needs">
-          <h2 id="needs">{t('stNeeds')}: {needs.length}</h2>
-          <ul>{needs.map((task) => {
-            const why = whyOf(state, task)
-            return <li key={task.id}>
-              <Icon look={lookOf(state, task, phase)} />
-              <div className="grow"><strong>{task.title}</strong><p>{why.text}</p></div>
-              <a className="button primary" href={`#/run/${state.id}/task/${task.id}`}>{t('seeAndDecide')}<span className="hidden">: {task.title}</span></a>
-            </li>
-          })}</ul>
-        </section>
-      )}
-      {needs.length === 0 && phase !== 'interrupted' && (
-        <p className="calm">
-          {phase !== 'finished' ? !state.comparison && t('nothingNeeds')
-            : state.comparison ? <>{missing > 0 ? t('comparisonMissing', { n: missing }) : t('comparisonDone')}</>
-            : passed === tasks.length ? (tasks.length === 1 ? t('onePassed') : t('allPassed', { n: tasks.length })) : t('nothingNeeds')}
-        </p>
-      )}
-      {state.comparison && <p><a className={`button${reportReady ? ' primary' : ''}`} href={`#/run/${state.id}/report`}>{t('seeReport')}</a></p>}
+      {header}
+      {calm && <p className="calm">{calm}</p>}
+      <p><a className={`button${reportReady ? ' primary' : ''}`} href={`#/run/${state.id}/report`}>{t('seeReport')}</a></p>
       <Progress state={state} phase={phase} />
-      {state.comparison ? <Matrix state={state} phase={phase} /> : <Table view={view} phase={phase} />}
-      {!state.comparison && state.definitions.some((d) => d.dependsOn.length > 0) && <Graph state={state} phase={phase} />}
+      <Matrix state={state} phase={phase} />
     </main>
   )
 }

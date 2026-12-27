@@ -55,7 +55,6 @@ async function start() {
   writeNode(bin)
   if (app.isPackaged) process.env.OCTTUM_OPENCODE = join(process.resourcesPath, 'opencode', process.platform === 'win32' ? 'opencode.exe' : 'opencode')
   const ready = findPrograms(bin).then((path) => { process.env.PATH = path })
-  session.sampleSource = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'samples', 'text-tools')
   session.usualConcurrency = settings.value.concurrency
   session.keepAwake = () => {
     const id = powerSaveBlocker.start('prevent-app-suspension')
@@ -136,6 +135,7 @@ async function handle(path: string, body: any): Promise<Reply> {
       return { status: 200, value: info() }
     }
     if (path === 'POST /api/app/forget') {
+      if (body.path === session.folder) session.leave()
       settings.forget(String(body.path))
       return { status: 200, value: info() }
     }
@@ -151,11 +151,11 @@ async function handle(path: string, body: any): Promise<Reply> {
     }
   } catch (error) { return failure(error) }
   const reply = await answer(session, path, body)
-  if (reply.status === 200 && (path === 'POST /api/project' || path === 'POST /api/sample')) settings.opened(session.folder)
+  if (reply.status === 200 && path === 'POST /api/project') settings.opened(session.folder)
   return reply
 }
 
-const info = (): AppInfo => ({ version: app.getVersion(), concurrency: settings.value.concurrency, recent: settings.recent() })
+const info = (): AppInfo => ({ version: app.getVersion(), concurrency: settings.value.concurrency, open: session.folder, recent: settings.recent() })
 
 async function choose(): Promise<boolean> {
   if (session.busy) throw new UserError('A run is in progress in this project. Stop it before opening another one.')

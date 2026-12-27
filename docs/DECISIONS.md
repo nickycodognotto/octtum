@@ -143,7 +143,7 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Date: 2026-12-26 · Status: Accepted (with spec 005)
 - Decision: the app asks the login shell for its `PATH` and adds the usual install folders. A small `node` command that uses
   the Node inside Electron goes last, so it only serves computers without Node.
-- Reason: programs opened from an icon do not get the terminal's `PATH`, and the sample's tests need Node.
+- Reason: programs opened from an icon do not get the terminal's `PATH`, and the tests of many projects need Node.
 - Consequence: Electron's "run as Node" switch stays on.
 
 ## ADR-029 — On Windows, project commands run in the bash that comes with git
@@ -197,3 +197,45 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Date: 2026-12-26 · Status: Accepted (with spec 007)
 - Decision: `acceptance` has an optional `proves`, a list of sentences. The Architect must fill it.
 - Reason: a person who does not read code approves the plan by these sentences.
+
+## ADR-038 — No sample project, a tutorial instead
+- Date: 2026-12-26 · Status: Accepted (asked for by the owner)
+- Decision: the app does not bring or create a sample project. A tutorial page explains the six steps with the real labels of the screens.
+
+## ADR-039 — The run is a canvas of chats, and the app has a side bar
+- Date: 2026-12-26 · Status: Accepted (design chosen by the owner)
+- Decision: a run is shown as blocks joined by wires that start at the octopus. A task in progress is an open chat that names its AI and the program it runs in; the others are small. The same facts stay below as a table, for the keyboard and screen readers. Navigation is a side bar that folds.
+- An idea typed on the first screen waits in the Architect's message box. Nothing is sent or spent until the person sends it. (Changed by ADR-043.)
+
+## ADR-040 — A run ends with what to do next
+- Date: 2026-12-26 · Status: Accepted (asked for by the owner)
+- Decision: a finished run offers to merge into the branch it started from, to go on with the Architect, or to open a pull request. Tasks are
+  joined in a throwaway copy, where the checks of all of them run together. The project changes only if that passes, and only by moving the
+  branch forward, so git refuses instead of losing work that is not committed.
+- A pull request goes through `git push` and the person's own `gh`. Without `gh`, the branch is sent and the page of GitHub opens the rest.
+  A run that started from the main branch is sent in a new branch, and the main one does not move. Nothing is sent before the person confirms.
+- Reason: tasks that pass alone can break one another, and a branch per task left the person without a next step.
+
+## ADR-041 — A person can add to a task or interrupt it
+- Date: 2026-12-26 · Status: Accepted (asked for by the owner)
+- Decision: a note stops the session in progress and resumes it with the note, because `claude -p` reads its message only once. It does not
+  count as an attempt. A note that arrives during the tests gives the task one more turn, even if they passed. Notes stay in the state until an
+  attempt that read them ends, so closing the app does not lose them. An interrupted task waits for the person and the others go on.
+- Comparisons refuse both, because help would change the result.
+
+## ADR-042 — Suggested setups come from rules, not from an AI
+- Date: 2026-12-26 · Status: Accepted (asked for by the owner)
+- Decision: three setups are computed from the task files: how many tasks can go on together, their size, and whether their tests are
+  protected. The limit in the settings still holds, and a setup written in the project wins.
+- Limit: these are rules of thumb, not measured. A comparison (`octtum compare`) is the way to measure.
+
+## ADR-043 — Questions come with three answers, and the first idea is sent at once
+- Date: 2026-12-26 · Status: Accepted (asked for by the owner)
+- Decision: the Architect ends a question with three `OPTION:` lines, its favourite first. The person can also write another answer.
+  An idea typed on the first screen is sent as soon as its folder is chosen.
+
+## ADR-044 — Removing a project only takes it off the list
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: the right button on a project of the side bar removes it from the list. The folder, its runs and the conversation stay, so opening
+  the folder again brings everything back, and there is no question before it. The open project can go too, but not while agents work in it.
+- Builds go to `dist/installers.noindex`: Spotlight skips folders with that ending, so a build does not look like another installed Octtum.

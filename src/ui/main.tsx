@@ -1,9 +1,9 @@
 import '@fontsource/ibm-plex-mono/latin-400.css'
-import '@fontsource/ibm-plex-sans/latin-400.css'
-import '@fontsource/ibm-plex-sans/latin-500.css'
-import '@fontsource/ibm-plex-sans/latin-600.css'
+import '@fontsource/schibsted-grotesk/latin-400.css'
+import '@fontsource/schibsted-grotesk/latin-500.css'
+import '@fontsource/schibsted-grotesk/latin-600.css'
+import '@fontsource/schibsted-grotesk/latin-700.css'
 import '@xyflow/react/dist/style.css'
-import mark from '../../assets/icon/mark-24.svg'
 import './app.css'
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -11,7 +11,7 @@ import type { Status } from '../server/session.ts'
 import { ArchitectPage } from './ArchitectPage.tsx'
 import { Begin } from './Begin.tsx'
 import { api, desktop } from './api.ts'
-import { setLang, t, useLang } from './i18n.ts'
+import { t, useLang } from './i18n.ts'
 import { Monitor } from './Monitor.tsx'
 import { NewRun } from './NewRun.tsx'
 import { Problem, useLoad } from './parts.tsx'
@@ -19,33 +19,20 @@ import { Projects } from './Projects.tsx'
 import { ReplayBar } from './ReplayBar.tsx'
 import { ReportPage } from './ReportPage.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
+import { Side } from './Side.tsx'
 import { Start } from './Start.tsx'
 import { LiveRun, Replay, useRun, type RunView } from './store.ts'
+import { Tutorial } from './Tutorial.tsx'
 import { TaskPage } from './TaskPage.tsx'
 import { phaseOf } from './view.ts'
 
 const useHash = () => useSyncExternalStore((l) => (addEventListener('hashchange', l), () => removeEventListener('hashchange', l)), () => location.hash || '#/')
 
-function Shell({ project, run, page, comparison, children, below }: { project?: string; run?: string; page: string; comparison?: boolean; children: ReactNode; below?: ReactNode }) {
-  const lang = useLang()
-  const live = project !== undefined
-  const tab = (href: string, id: string, text: string) => <a href={href} aria-current={page === id ? 'page' : undefined}>{text}</a>
+function Shell({ project, run, page, needs, comparison, reload, children, below }: { project?: string; run?: string; page: string; needs?: number; comparison?: boolean; reload?: () => void; children: ReactNode; below?: ReactNode }) {
   return (
     <>
-      <header className="top">
-        <span className="logo"><img src={mark} width="24" height="24" alt="" /><strong>Octtum</strong></span>
-        <nav aria-label="Octtum">
-          {live && desktop && tab('#/projects', 'projects', t('projects'))}
-          {live && (project || !desktop) && tab('#/', 'start', t('start'))}
-          {live && project && tab('#/architect', 'architect', t('architect'))}
-          {run && tab(`#/run/${run}`, 'monitor', t('progress'))}
-          {run && comparison && tab(`#/run/${run}/report`, 'report', t('report'))}
-        </nav>
-        {project && <span className="project">{project}</span>}
-        {live && desktop ? <a className="end-link" href="#/settings" aria-current={page === 'settings' ? 'page' : undefined}>{t('settings')}</a> : <button type="button" className="small lang" lang={lang === 'pt' ? 'en' : 'pt-BR'} onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}>{t('language')}</button>}
-      </header>
-      {children}
-      {below}
+      <Side project={project} run={run} page={page} needs={needs} comparison={comparison} reload={reload} />
+      <div className="screen">{children}{below}</div>
     </>
   )
 }
@@ -68,17 +55,18 @@ function RunScreens({ view, path, project, replay }: { view: RunView; path: stri
   useEffect(() => { document.title = `${needs ? `(${needs}) ${t('stNeeds')} · ` : ''}Octtum` }, [needs, lang])
   const [kind, id] = path
   // A new screen starts at the top, with the focus on its beginning.
-  useEffect(() => { scrollTo(0, 0) }, [kind, id])
+  const looking = kind === 'look'
+  useEffect(() => { scrollTo(0, 0) }, looking ? ['', ''] : [kind ?? '', id ?? ''])
   const page = kind === 'report' ? 'report' : kind === 'task' ? 'task' : 'monitor'
   const run = state?.id ?? replay?.recording.run
   return (
-    <Shell project={project} run={run} page={page} comparison={Boolean(state?.comparison)} below={replay && <ReplayBar replay={replay} />}>
+    <Shell project={project} run={run} page={page} needs={needs || 0} comparison={Boolean(state?.comparison)} below={replay && <ReplayBar replay={replay} />}>
       {view instanceof LiveRun && !view.connected && <p className="notice warn banner" role="alert">{t('lost')}</p>}
       {view.missing ? <main className="page"><h1>{t('notFound')}</h1><a className="button primary" href="#/">{t('start')}</a></main>
         : !state || !phase ? <main className="page"><p role="status">{t('loading')}</p></main>
         : kind === 'task' && id ? <TaskPage view={view} id={id} phase={phase} recording={recording} />
         : kind === 'report' ? <ReportPage state={state} recorded={replay?.recording.report} recording={recording} />
-        : <Monitor view={view} phase={phase} recording={recording} />}
+        : <Monitor view={view} phase={phase} recording={recording} picked={looking ? id : undefined} />}
     </Shell>
   )
 }
@@ -106,13 +94,14 @@ function App() {
   const known = status ?? last
   if (screen === 'run' && run) return <Live run={run} path={rest} project={known?.name ?? ''} />
   const home = screen === 'projects' || (desktop && screen === '' && known && !known.folder)
-  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'new' ? 'new' : screen === 'architect' ? 'architect' : 'start'
+  const page = home ? 'projects' : screen === 'settings' ? 'settings' : screen === 'tutorial' ? 'tutorial' : screen === 'new' ? 'new' : screen === 'architect' ? 'architect' : 'start'
   return (
-    <Shell project={known?.name ?? ''} page={page}>
+    <Shell project={known?.name ?? ''} page={page} run={known?.runs[0]?.id} needs={known?.runs[0]?.comparison ? 0 : known?.runs[0]?.counts.needs_human} reload={reload}>
       {error ? <main className="page"><h1>{t('failedLoad')}</h1><Problem error={error} retry={reload} /></main>
         : !known ? <main className="page"><p role="status">{t('loading')}</p></main>
         : home ? <Projects status={known} reload={reload} />
         : screen === 'settings' && desktop ? <SettingsPage status={known} reload={reload} />
+        : screen === 'tutorial' ? <Tutorial open={Boolean(known.folder)} />
         : screen === 'begin' ? <Begin status={known} reload={reload} />
         : screen === 'architect' && known.repo && known.commits ? <ArchitectPage key={known.repo} status={known} documents={new URLSearchParams(search).has('documents')} />
         : screen === 'architect' ? <Begin status={known} reload={reload} />

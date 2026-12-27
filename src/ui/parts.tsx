@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ApiError } from './api.ts'
+import { flushSync } from 'react-dom'
+import type { AppInfo } from '../app/settings.ts'
+import { api, ApiError } from './api.ts'
 import { say, t, type Key } from './i18n.ts'
 import type { Look } from './view.ts'
 
@@ -46,6 +48,33 @@ export function useLoad<T>(load: () => Promise<T>, key: string) {
   }, [key, round])
   const fresh = result?.key === key ? result : undefined
   return { value: fresh?.value, error: fresh?.error, reload: () => setRound((n) => n + 1) }
+}
+
+const FORGOTTEN = 'octtum-forgotten'
+/** The app and its projects. Asks again when `moment` changes, and every list on the screen follows when a project is removed. */
+export function useApp(moment: string, wanted = true) {
+  const { value, reload } = useLoad(() => (wanted ? api<AppInfo>('/api/app') : Promise.resolve(undefined)), `app ${wanted}`)
+  const first = useRef(true)
+  useEffect(() => {
+    if (!first.current) reload()
+    first.current = false
+  }, [moment])
+  useEffect(() => {
+    addEventListener(FORGOTTEN, reload)
+    return () => removeEventListener(FORGOTTEN, reload)
+  }, [])
+  return value
+}
+export async function forgetProject(path: string) {
+  await api('/api/app/forget', { path })
+  dispatchEvent(new Event(FORGOTTEN))
+}
+
+/** Changes the screen and lets what has a name travel from the old place to the new one. */
+export function morph(change: () => void) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+  const { ready, finished } = document.startViewTransition(() => flushSync(change))
+  for (const p of [ready, finished]) p.catch(() => {}) // Skipped when the window is hidden; the change happens anyway.
 }
 
 /** Runs one action at a time and keeps its error for the screen. */

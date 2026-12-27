@@ -6,9 +6,9 @@ import { OrderGraph } from './Graph.tsx'
 import { plural, say, t } from './i18n.ts'
 import { ModelPicker } from './NewRun.tsx'
 import { Octopus } from './Octopus.tsx'
-import { Icon, Problem, State, useAction } from './parts.tsx'
+import { Icon, morph, Problem, State, useAction } from './parts.tsx'
 import { Checks } from './Start.tsx'
-import { describeActivity, inOrder, type Look } from './view.ts'
+import { describeActivity, IDEA, inOrder, type Look } from './view.ts'
 
 const POLL_MS = 800
 const PROVES: Look = { label: 'provesOk', tone: 'good', icon: 'check' }
@@ -46,17 +46,46 @@ export function ArchitectPage({ status, documents }: { status: Status; documents
 
 type Act = (name: string, body?: object) => Promise<boolean>
 
+type Sent = { text: string; documents: string[]; after: number }
+
 function Chat({ view, status, busy, error, act, documents: wanted }: { view: ArchitectView; status: Status; busy: boolean; error?: Error; act: Act; documents: boolean }) {
-  const { entries, working, activity } = view
+  const { working, activity } = view
   const [text, setText] = useState('')
   const [model, setModel] = useState(view.model ?? '')
   const [documents, setDocuments] = useState<Document[]>([])
-  const end = useRef<HTMLDivElement>(null)
+  const [sent, setSent] = useState<Sent>()
+  const flow = useRef<HTMLDivElement>(null)
+  const turn = useRef<HTMLDivElement>(null)
   const files = useRef<HTMLInputElement>(null)
+  // A message is on the screen at once. The server's own copy takes its place when it arrives.
+  const waiting = sent?.after === view.entries.length ? sent : undefined
+  const entries: ArchitectView['entries'] = waiting ? [...view.entries, { who: 'you', at: '', text: waiting.text, documents: waiting.documents }] : view.entries
+  const thinking = working === 'thinking' || Boolean(waiting)
   const last = entries.at(-1)
+  const answers = !thinking && !working ? (last?.options ?? (last?.suggestion ? [last.suggestion] : [])) : []
   const doing = activity && activity.kind !== 'text' ? describeActivity(activity) : undefined
-  useEffect(() => { if (entries.length) end.current?.scrollIntoView({ block: 'nearest' }) }, [entries.length, working])
-  const send = async (message: string) => { if (await act('send', { text: message, model, documents })) { setText(''); setDocuments([]) } }
+  const from = Math.max(0, entries.findLastIndex((e) => e.who === 'you'))
+
+  // The last message of the person goes to the top, and the answer grows under it.
+  const seen = useRef<number>(undefined)
+  useEffect(() => {
+    if (!entries.length || seen.current === from) return
+    const smooth = seen.current !== undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    seen.current = from
+    flow.current?.scrollTo({ top: turn.current!.offsetTop, behavior: smooth ? 'smooth' : 'instant' })
+  }, [from, entries.length])
+
+  const send = async (message: string, attached = documents) => {
+    morph(() => { setSent({ text: message, documents: attached.map((d) => d.name), after: view.entries.length }); setText(''); setDocuments([]) })
+    const ok = await act('send', { text: message, model, documents: attached })
+    setSent(undefined)
+    if (!ok) { setText(message); setDocuments(attached) }
+  }
+  useEffect(() => {
+    const idea = sessionStorage.getItem(IDEA)
+    sessionStorage.removeItem(IDEA)
+    if (idea && !working) void send(idea)
+  }, [])
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
     if ((text.trim() || documents.length) && !working && !busy) void send(text)
@@ -67,27 +96,32 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
     setDocuments((old) => [...old.filter((d) => !next.some((n) => n.name === d.name)), ...next])
     if (files.current) files.current.value = ''
   }
+  const line = (e: (typeof entries)[number], i: number) => (
+    <li key={i} className={e.who} style={{ viewTransitionName: waiting && e === last ? 'prompt' : undefined }}>
+      <strong>{e.who === 'you' ? t('you') : e.who === 'architect' ? t('architect') : 'Octtum'}</strong>
+      {e.approved ? <p>{t('approvedText', { folder: e.approved })} <a href={`#/new?folder=${encodeURIComponent(e.approved)}&step=2`}>{t('goToRun')}</a></p> : e.text && <p>{e.who === 'octtum' ? say(e.text) : e.text}</p>}
+      {e.documents?.map((d) => <code key={d}>{d}</code>)}
+    </li>
+  )
   return (
     <section className="chat" aria-label={t('conversation')}>
-      <div className="center"><Octopus size={entries.length ? 128 : 192} busy={Boolean(working)} />{entries.length === 0 && <h2>{t(wanted ? 'openingDocuments' : 'openingIdea')}</h2>}</div>
-      <ol className="messages" aria-live="polite">{entries.map((e, i) => <li key={i} className={e.who}>
-        <strong>{e.who === 'you' ? t('you') : e.who === 'architect' ? t('architect') : 'Octtum'}</strong>
-        {e.approved ? <p>{t('approvedText', { folder: e.approved })} <a href={`#/new?folder=${encodeURIComponent(e.approved)}&step=2`}>{t('goToRun')}</a></p> : e.text && <p>{e.who === 'octtum' ? say(e.text) : e.text}</p>}
-        {e.documents?.map((d) => <code key={d}>{d}</code>)}
-      </li>)}</ol>
-      {working === 'thinking' && <div className="thinking" role="status"><Octopus size={64} busy /><span className="dim">{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span><button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button></div>}
-      {view.unanswered && <div className="notice warn"><p>{t('unanswered')}</p><button type="button" disabled={busy} onClick={() => void act('again')}>{t('tryAgain')}</button></div>}
-      {!working && last?.suggestion && <button type="button" className="suggestion" disabled={busy} onClick={() => void send(last.suggestion!)}><span className="dim">{t('useSuggestion')}</span> {last.suggestion}</button>}
-      <div ref={end} />
+      <div className="flow" ref={flow} tabIndex={0} role="region" aria-label={t('messages')}>
+        {entries.length === 0 && <div className="center"><Octopus size={128} busy={busy} travels /><h2>{t(wanted ? 'openingDocuments' : 'openingIdea')}</h2></div>}
+        {from > 0 && <ol className="messages">{entries.slice(0, from).map(line)}</ol>}
+        {entries.length > 0 && <div className="turn" ref={turn}>
+          <ol className="messages" aria-live="polite" start={from + 1}>{entries.slice(from).map((e, i) => line(e, from + i))}</ol>
+          {thinking && <div className="thinking" role="status"><Octopus size={64} busy travels /><span className="dim" key={doing?.text}>{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span>{working && <button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button>}</div>}
+          {!waiting && view.unanswered && <div className="notice warn"><p>{t('unanswered')}</p><button type="button" disabled={busy} onClick={() => void act('again')}>{t('tryAgain')}</button></div>}
+          {answers.length > 0 && <div className="answers" role="group" aria-label={t('chooseAnswer')}>{answers.map((a, i) => <button key={a} type="button" disabled={busy} onClick={() => void send(a, [])}><span>{a}</span>{i === 0 && answers.length > 1 && <span className="dim">{t('recommended')}</span>}</button>)}</div>}
+        </div>}
+      </div>
       <form onSubmit={submit}>
         {error && <Problem error={error} />}
         {documents.length > 0 && <ul className="attached">{documents.map((d) => <li key={d.name}><code>{d.name}</code> <button type="button" className="small" aria-label={`${t('remove')}: ${d.name}`} onClick={() => setDocuments(documents.filter((x) => x !== d))}>{t('remove')}</button></li>)}</ul>}
-        <label><span className="hidden">{t('message')}</span><textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keys} placeholder={t(entries.length ? 'messageNext' : wanted ? 'messageDocuments' : 'messageFirst')} /></label>
-        <div className="row between">
-          <div className="row"><button type="submit" className="primary" disabled={Boolean(working) || busy || (!text.trim() && !documents.length)}>{t('sendMessage')}</button>
-            <button type="button" onClick={() => files.current?.click()}>{t('addDocuments')}</button>
-            <input ref={files} hidden type="file" multiple accept=".md,.markdown,.txt,text/plain,text/markdown" onChange={(e) => void read(e.target.files)} /></div>
-        </div>
+        <label><span className="hidden">{t('message')}</span><textarea rows={3} style={{ viewTransitionName: waiting ? undefined : 'prompt' }} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keys} placeholder={t(answers.length ? 'messageOwn' : entries.length ? 'messageNext' : wanted ? 'messageDocuments' : 'messageFirst')} /></label>
+        <div className="row"><button type="submit" className="primary" disabled={thinking || Boolean(working) || busy || (!text.trim() && !documents.length)}>{t('sendMessage')}</button>
+          <button type="button" onClick={() => files.current?.click()}>{t('addDocuments')}</button>
+          <input ref={files} hidden type="file" multiple accept=".md,.markdown,.txt,text/plain,text/markdown" onChange={(e) => void read(e.target.files)} /></div>
         <details><summary>{t('whichAi')}</summary><ModelPicker services={status.services} label={t('architectModel')} value={model} onChange={setModel} /></details>
       </form>
     </section>
@@ -96,7 +130,7 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
 
 function Plan({ view, busy, act }: { view: ArchitectView; busy: boolean; act: Act }) {
   const { plan, working } = view
-  if (!plan) return <section className="draft" aria-label={t('plan')}><h2>{t('plan')}</h2><p className="dim">{t('planEmpty')}</p></section>
+  if (!plan) return <section className="draft" aria-label={t('plan')} tabIndex={0}><h2>{t('plan')}</h2><p className="dim">{t('planEmpty')}</p></section>
   const idle = !working && !busy
   const bad = plan.checked?.filter((c) => c.passed || c.timedOut) ?? []
   const count = plan.tasks.length
@@ -105,7 +139,7 @@ function Plan({ view, busy, act }: { view: ArchitectView; busy: boolean; act: Ac
   }
   const fix = () => act('send', { model: view.model, text: `${t('fixTests')}\n${bad.map((c) => `- ${c.task}: ${c.command}`).join('\n')}` })
   return (
-    <section className="draft" aria-label={t('plan')}>
+    <section className="draft" aria-label={t('plan')} tabIndex={0}>
       <h2>{t('plan')}{count > 0 && <span className="dim"> · {plural(count, 'taskCount1', 'tasksCount')}</span>}</h2>
       {plan.problems.length > 0 && !working && <div className="notice bad"><strong>{t('planProblems')}</strong><ul>{plan.problems.map((p) => <li key={p}>{say(p)}</li>)}</ul>
         <button type="button" disabled={!idle} onClick={() => void act('send', { model: view.model, text: `${t('fixProblems')}\n${plan.problems.map((p) => `- ${p}`).join('\n')}` })}>{t('askToFix')}</button></div>}

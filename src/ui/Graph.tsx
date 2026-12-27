@@ -1,9 +1,8 @@
 import { Background, Controls, Handle, MarkerType, Position, ReactFlow, type Node, type NodeProps } from '@xyflow/react'
 import { useMemo, type ReactNode } from 'react'
-import type { RunState } from '../core/state.ts'
 import { t, useLang } from './i18n.ts'
 import { State } from './parts.tsx'
-import { lookOf, placeTasks, type Look, type Phase } from './view.ts'
+import { placeTasks, type Look } from './view.ts'
 
 type TaskNode = Node<{ title: string; look?: Look; href?: string }, 'task'>
 const Task = ({ data }: NodeProps<TaskNode>) => (
@@ -16,11 +15,6 @@ const Task = ({ data }: NodeProps<TaskNode>) => (
 const Box = ({ href, tone = 'idle', children }: { href?: string; tone?: string; children: ReactNode }) => (href ? <a className={`node ${tone}`} href={href}>{children}</a> : <div className={`node ${tone}`}>{children}</div>)
 const TYPES = { task: Task }
 const [WIDTH, COLUMN, ROW] = [220, 290, 92]
-
-/** Shows the order of the tasks. The table above has the same information as text. */
-export const Graph = ({ state, phase }: { state: RunState; phase: Phase }) => (
-  <OrderGraph tasks={state.definitions} look={(id) => lookOf(state, state.tasks[id]!, phase)} href={(id) => `#/run/${state.id}/task/${id}`} />
-)
 
 type Item = { id: string; title: string; dependsOn: string[] }
 /** The same picture for a run and for a plan, which has no states yet. */

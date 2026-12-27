@@ -12,7 +12,7 @@ commands pass.
 1. You write tasks as Markdown files with acceptance commands.
 2. Each task runs in its own git worktree and branch, in dependency order, a few at a time.
 3. Octtum runs the commands itself. A failure goes back to the agent, up to 2 times; then it needs you.
-4. You review the branches. Octtum never merges or pushes.
+4. You review the work. At the end the app can merge it into your branch or open a pull request, only when you ask.
 
 ## The app
 Octtum has its own window, for macOS, Windows and Linux. There is no public download yet: see `docs/INSTALL.md`.
@@ -38,7 +38,7 @@ Needs Node 24.8+, git and a logged-in Claude Code. No API key.
 ```sh
 npm install && npm link
 cd your-project
-octtum ui            # everything below, in the browser; has a sample project
+octtum ui            # everything below, in the browser
 octtum check tasks   # or from the terminal
 octtum run tasks
 ```

@@ -12,7 +12,9 @@ export type Entry = {
   who: 'you' | 'architect' | 'octtum'
   at: string
   text: string
-  /** An answer the Architect proposes to its own question. */
+  /** Answers the Architect proposes to its own question, its favourite first. */
+  options?: string[]
+  /** The only proposal, in conversations from before there were three. */
   suggestion?: string
   documents?: Document[]
   /** The folder of the plan that was approved here. */
@@ -151,8 +153,7 @@ export class Architect {
       this.saved.edited = undefined
       const problems = (await this.plan())?.problems ?? []
       if (!problems.length || fixes === MAX_FIXES) {
-        const { text, suggestion } = readAnswer(result.message ?? '')
-        return this.say({ who: 'architect', text, suggestion })
+        return this.say({ who: 'architect', ...readAnswer(result.message ?? '') })
       }
       prompt = `Octtum checked your files and they cannot be used yet:\n${problems.map((p) => `- ${p}`).join('\n')}\n\nFix them. Then write your message to the user again, without mentioning this check.`
     }
@@ -161,7 +162,7 @@ export class Architect {
   private message({ text, documents }: Entry): string {
     const edited = this.saved.edited?.length ? `The user edited these files by hand; read them again: ${this.saved.edited.join(', ')}\n\n` : ''
     const where = `(The plan goes in the folder ${this.saved.folder}/.)\n\n`
-    return `${where}${edited}${documents?.map((d) => `<document name=${JSON.stringify(d.name)}>\n${d.text}\n</document>\n\n`).join('') ?? ''}${text || 'Turn these documents into tasks. Every requirement goes in a task or in the list of what was left out. Write in the language of the documents, not of this message.'}`
+    return `${where}${ASKING}${edited}${documents?.map((d) => `<document name=${JSON.stringify(d.name)}>\n${d.text}\n</document>\n\n`).join('') ?? ''}${text || 'Turn these documents into tasks. Every requirement goes in a task or in the list of what was left out. Write in the language of the documents, not of this message.'}`
   }
 
   /** For a session that cannot be continued, such as after changing the AI. */
@@ -300,10 +301,14 @@ export class Architect {
   }
 }
 
-export function readAnswer(message: string): { text: string; suggestion?: string } {
-  const match = /^[*_\s]*SUGGESTED ANSWER:[*_\s]*(.+?)[*_\s]*$/im.exec(message)
-  return { text: (match ? message.replace(match[0], '') : message).trim(), suggestion: match?.[1] }
+const MAX_OPTIONS = 3
+export function readAnswer(message: string): { text: string; options?: string[] } {
+  const options: string[] = []
+  const text = message.replace(/^[-*_\t ]*(?:OPTION(?: \d)?|SUGGESTED ANSWER):[*_\t ]*(.+?)[*_\t ]*$/gim, (_, option: string) => { options.push(option); return '' })
+  return { text: text.replace(/\n{3,}/g, '\n\n').trim(), options: options.length ? [...new Set(options)].slice(0, MAX_OPTIONS) : undefined }
 }
+/** Said with every message, because a conversation can be older than this rule. */
+const ASKING = '(If your answer asks something, end it with three lines "OPTION: <a possible answer>", your favourite first.)\n\n'
 
 const brief = (folder: string) => `You are the Architect of Octtum. You talk with a person and turn what they want into a plan: small tasks that other AI agents
 will do later, each alone in its own copy of the project, plus the tests that prove each task. You are in a copy of the
@@ -313,8 +318,9 @@ project. You can read everything and write files, and you cannot run commands.
 - Use the language of the user, or of their documents when they wrote nothing, in messages and in every file. Use plain words. The person may not read code. Write at most about 80 words, in plain text without
   headings or lists. Call tasks by their titles, never by ids or file names.
 - Read the project before you ask. Never ask what the files already answer.
-- Ask one question at a time, and only when the answer changes the plan. End such a message with a line in this exact form:
-  SUGGESTED ANSWER: <the answer you would choose, in the words of the user>
+- Ask one question at a time, and only when the answer changes the plan. End such a message with exactly three lines in this
+  form, each a different answer the user could give, short, complete and in the words of the user. The first is the one you would choose:
+  OPTION: <answer>
 - Write a first version of the plan in your first answer if the idea allows it, and change it as you talk. Do not repeat the
   whole plan in the message: the person sees it beside the chat. Say what changed and the assumptions that matter most. Do not say
   that you could not run the tests: Octtum runs them next.

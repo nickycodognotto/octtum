@@ -12,6 +12,7 @@ export async function openPage(t: TestContext, options: { locale?: string; width
   t.after(() => browser.close())
   const context = await browser.newContext({ locale: options.locale ?? 'pt-BR', viewport: { width: options.width ?? 1280, height: options.height ?? 860 }, reducedMotion: 'reduce' })
   const page = await context.newPage()
+  page.setDefaultTimeout(10_000)
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()) })

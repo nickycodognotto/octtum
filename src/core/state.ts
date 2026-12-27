@@ -3,8 +3,8 @@ import type { AgentEvent, Usage } from './engines/engine-types.ts'
 import type { Config, Harness, Task } from './tasks.ts'
 
 export type TaskStatus = 'queued' | 'preparing' | 'running' | 'verifying' | 'verified' | 'needs_human' | 'blocked' | 'cancelled'
-/** Why a task needs a person. Only 'criteria' says something about the agent's work. */
-export type Problem = 'criteria' | 'baseline' | 'setup' | 'conflict' | 'crash' | 'other'
+/** Why a task needs a person. Only 'criteria' says something about the agent's work; 'stopped' is the person's own choice. */
+export type Problem = 'criteria' | 'stopped' | 'baseline' | 'setup' | 'conflict' | 'crash' | 'other'
 export type Role = 'dev' | 'reviewer'
 export type Comparison = { name: string; question?: string; repetitions: number; harnesses: Record<string, Harness>; hidden: string[]; hiddenTests: string[] }
 export type CriterionResult = { name: string; command: string; ok: boolean; timedOut: boolean; output: string }
@@ -17,10 +17,11 @@ export type EventBody =
   | { type: 'restarted'; data: { reason: string } }
   | { type: 'reviewed'; data: { findings?: string } }
   | { type: 'attempts_reset'; data: { message?: string; allow?: string[] } }
+  | { type: 'noted'; data: { message: string } }
   | { type: 'attempt_started'; data: Record<string, never> }
   | { type: 'agent'; data: AgentEvent & { role?: Role } }
   | { type: 'agent_finished'; data: { role?: Role; outcome: string; usage: Usage; durationMs: number; message?: string; sessionId?: string; sessionCostUsd?: number; forget?: boolean } }
-  | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[]; violations?: string[] } }
+  | { type: 'attempt_finished'; data: { ok: boolean; reason?: string; sha: string; criteria: CriterionResult[]; violations?: string[]; /** How many notes the agent had read by then. */ notes?: number } }
   | { type: 'warnings'; data: { warnings: string[] } }
 export type LoggedEvent = EventBody & { ts: string; run: string; task?: string; attempt?: number }
 
@@ -47,6 +48,8 @@ export type TaskState = {
   attempts: number
   attemptsInSet: number
   message?: string
+  /** What a person added while the task was going on, until an attempt that read it ends. Absent in old runs. */
+  notes?: string[]
   passed: number
   criteria: CriterionResult[]
   total: number
@@ -141,7 +144,9 @@ export function reduce(state: RunState | undefined, event: LoggedEvent): RunStat
       if (event.data.sessionId && event.data.sessionCostUsd !== undefined) task.costs[event.data.sessionId] = event.data.sessionCostUsd
       for (const key of Object.keys(task.usage) as (keyof Usage)[]) task.usage[key] += event.data.usage[key]
       break
+    case 'noted': task.notes = [...(task.notes ?? []), event.data.message]; break
     case 'attempt_finished':
+      task.notes = task.notes?.slice(event.data.notes ?? 0)
       task.attempts++
       task.attemptsInSet++
       task.message = undefined

@@ -22,7 +22,7 @@ const LIMIT = { timeout: 60_000 }
 before(() => { if (!packaged) execFileSync(process.execPath, [join(root, 'src', 'app', 'build.ts')]) })
 
 function environment(p: ReturnType<typeof project>, extra: Record<string, string> = {}) {
-  const env = { ...process.env, OCTTUM_DATA_DIR: join(p.repo, '..', 'data'), OCTTUM_SAMPLE_DIR: join(p.repo, '..', 'sample'), ...extra } as Record<string, string>
+  const env = { ...process.env, OCTTUM_DATA_DIR: join(p.repo, '..', 'data'), ...extra } as Record<string, string>
   delete env.ELECTRON_RUN_AS_NODE
   delete env.NODE_TEST_CONTEXT // Node skips tests that are started by other tests.
   return env
@@ -65,26 +65,27 @@ async function begin(page: Page, app: ElectronApplication, folder: string) {
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
 
-test('from an empty start to a finished sample, without a terminal', LIMIT, async (t) => {
-  const work = Object.fromEntries(['slug', 'word-count', 'reading-time', 'cli'].map((id) => [id, {}]))
-  const s = await open(t, {})
-  const { page, app, fake } = s
-  // The fake agent writes what the sample's tests ask for.
-  const answers = JSON.parse(readFileSync(join(import.meta.dirname, 'sample-answers.json'), 'utf8')) as Record<string, Record<string, string>>
-  for (const id of Object.keys(work)) writeFileSync(join(fake, `${id}.json`), JSON.stringify([{ write: answers[id] }]))
+test('the tutorial, a run without a terminal and the settings', LIMIT, async (t) => {
+  const s = await open(t, { a: {}, b: { deps: ['a'] } })
+  const { page, app } = s
   assert.deepEqual(await audit(page), [], 'projects')
-  await page.getByRole('button', { name: 'Testar com o projeto de exemplo' }).click()
-  await page.getByRole('button', { name: 'Começar 4 execuções' }).click()
-  await page.getByText('As 4 tarefas passaram.').waitFor({ timeout: 40_000 })
+  assert.equal(await page.getByText(/exemplo/i).count(), 0)
+  await page.getByRole('link', { name: 'Tutorial' }).click()
+  await page.getByRole('heading', { name: 'Pegue o trabalho' }).waitFor()
+  assert.deepEqual(await audit(page), [], 'tutorial')
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'tutorial.png'), fullPage: true })
+  await page.getByRole('main').getByRole('link', { name: 'Projetos' }).click()
+  await begin(page, app, s.repo)
+  await page.getByText('As 2 tarefas passaram.').waitFor({ timeout: 40_000 })
   await page.getByRole('link', { name: 'Ajustes' }).click()
   await page.getByText('O git está instalado').waitFor()
   assert.deepEqual(await audit(page), [], 'settings')
   await page.getByLabel(/Agentes ao mesmo tempo/).fill('5')
-  await page.getByRole('link', { name: 'Projetos' }).click()
-  await page.getByRole('button', { name: /sample/ }).waitFor()
+  await page.getByRole('link', { name: 'Nova ideia' }).click()
+  await page.getByRole('main').getByRole('button', { name: /^repo/ }).waitFor()
   const data = join(s.repo, '..', 'data', 'settings.json')
   await until(() => JSON.parse(readFileSync(data, 'utf8')).concurrency === 5)
-  assert.deepEqual(JSON.parse(readFileSync(data, 'utf8')), { concurrency: 5, recent: [realpathSync.native(join(s.repo, '..', 'sample'))], lang: 'pt' })
+  assert.deepEqual(JSON.parse(readFileSync(data, 'utf8')), { concurrency: 5, recent: [realpathSync.native(s.repo)], lang: 'pt' })
   assert.deepEqual(s.problems, [])
   await app.close()
 })
@@ -138,7 +139,7 @@ test('leaving during a run asks first, and never leaves an agent behind', LIMIT,
   s.closeFirst(() => again.close().catch(() => {}))
   const page = await again.firstWindow()
   page.setDefaultTimeout(10_000)
-  await page.getByRole('button', { name: /repo/ }).click()
+  await page.getByRole('main').getByRole('button', { name: /^repo/ }).click()
   await page.locator('.runs a').first().click()
   await page.getByRole('button', { name: 'Continuar', exact: true }).or(page.getByRole('button', { name: 'Retomar' })).first().click()
   await until(() => s.calls('a').length === 2)
@@ -161,7 +162,7 @@ test('another AI is connected with a key, does a task, and the key stays out of 
   assert.ok(!(await s.page.content()).includes(key))
   if (process.env.OCTTUM_SHOTS) await s.page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'connections.png'), fullPage: true })
 
-  await s.page.getByRole('link', { name: 'Projetos' }).click()
+  await s.page.getByRole('link', { name: 'Nova ideia' }).click()
   await stub(s.app, 1, s.repo)
   await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
   await s.page.getByRole('link', { name: 'Sim, prontas para o Octtum' }).click()
@@ -186,20 +187,18 @@ test('from an empty folder and an idea to a finished run, in a conversation', LI
   mkdirSync(folder)
   const file = (id: string, deps: string[] = []) => `---\nid: ${id}\ntitle: Tarefa ${id}\ndepends_on: ${JSON.stringify(deps)}\nacceptance:\n  - name: testes\n    command: sh tests/${id}.sh\n    proves: [O arquivo ${id} existe.]\nprotected: [tests/${id}.sh]\n---\nCrie ${id}.\n`
   const write = Object.fromEntries([['a', []], ['b', ['a']], ['c', ['a']]].flatMap(([id, deps]) => [[`tasks/${id}.md`, file(id as string, deps as string[])], [`tests/${id}.sh`, `test -f ${id}.txt`]]))
-  writeFileSync(join(s.fake, 'architect.json'), JSON.stringify([{ result: 'Quem vai usar?\nSUGGESTED ANSWER: Só eu' }, { sleep: 1200, write, result: 'Montei três tarefas.' }]))
+  writeFileSync(join(s.fake, 'architect.json'), JSON.stringify([{ result: 'Quem vai usar?\nOPTION: Só eu\nOPTION: Minha família\nOPTION: Qualquer pessoa' }, { sleep: 1200, write, result: 'Montei três tarefas.' }]))
   for (const id of ['a', 'b', 'c']) writeFileSync(join(s.fake, `${id}.json`), JSON.stringify([{ write: { [`${id}.txt`]: 'x' } }]))
   await stub(s.app, 1, folder)
   await shot('home')
-  await s.page.getByRole('button', { name: 'Abrir uma pasta' }).click()
+  await s.page.getByLabel('Sua ideia').fill('Quero uma lista de compras simples.\nSó para mim.')
+  await s.page.getByRole('button', { name: 'Escolher a pasta e enviar' }).click()
   await s.page.getByRole('button', { name: 'Preparar esta pasta' }).click()
-  await s.page.getByRole('heading', { name: 'Você já tem as specs?' }).waitFor()
-  await shot('begin')
-  await s.page.getByRole('link', { name: 'Não, vamos escrever' }).click()
-  await s.page.getByLabel('Mensagem').waitFor()
+  await s.page.getByRole('button', { name: 'Minha família' }).waitFor()
+  assert.equal(await s.page.getByText('Só para mim.').count(), 1, 'the idea was sent once, by itself')
+  assert.equal(await s.page.getByLabel('Mensagem', { exact: true }).inputValue(), '')
   await shot('chat')
-  await s.page.getByLabel('Mensagem').fill('Quero uma lista de compras simples.\nSó para mim.')
-  await s.page.getByRole('button', { name: 'Enviar' }).click()
-  await s.page.getByRole('button', { name: /Responder com: Só eu/ }).click()
+  await s.page.getByRole('button', { name: /Só eu/ }).click()
   await s.page.getByText('Pensando…').or(s.page.getByRole('button', { name: 'Parar' })).first().waitFor()
   await shot('thinking')
   await s.page.getByRole('button', { name: 'Conferir os testes' }).waitFor()
@@ -207,12 +206,19 @@ test('from an empty folder and an idea to a finished run, in a conversation', LI
   await s.page.getByRole('button', { name: 'Conferir os testes' }).click()
   await s.page.getByRole('button', { name: 'Aprovar o plano' }).waitFor()
   await shot('approve')
+  const scrolls = (what: string) => s.page.locator(what).evaluate((e) => e.scrollHeight > e.clientHeight + 1)
+  assert.deepEqual([await scrolls('html'), await scrolls('.draft')], [false, true], 'the plan scrolls and the page does not')
   await s.page.reload()
   await s.page.getByText('Montei três tarefas.').waitFor()
   await s.page.getByRole('button', { name: 'Aprovar o plano' }).click()
   await s.page.getByRole('button', { name: 'Continuar' }).click()
   await s.page.getByRole('button', { name: /^Começar/ }).click()
   await s.page.getByText('As 3 tarefas passaram').waitFor({ timeout: 30_000 })
+  await shot('finished')
+  await s.page.getByRole('button', { name: 'Mesclar', exact: true }).click()
+  await s.page.getByText('Este trabalho está em main.').waitFor()
+  assert.deepEqual(['a', 'b', 'c'].map((id) => existsSync(join(folder, `${id}.txt`))), [true, true, true])
+  await shot('merged')
   assert.deepEqual(s.problems, [])
 })
 
@@ -223,6 +229,54 @@ test('a project that has tasks offers them first', LIMIT, async (t) => {
   await s.page.getByText('já tem 1 tarefa pronta').waitFor()
   await s.page.getByRole('link', { name: 'Sim, prontas para o Octtum' }).click()
   await s.page.getByRole('radio', { name: /tasks/ }).waitFor()
+})
+
+test('the right button removes a project from the side bar and keeps its files', LIMIT, async (t) => {
+  const s = await open(t, { a: { steps: [{ sleep: 60_000 }] } })
+  const { page } = s
+  // The same name in another place: both must be listed.
+  const other = join(s.repo, '..', 'other', 'repo')
+  mkdirSync(other, { recursive: true })
+  await page.evaluate((folder) => window.octtum!.request('POST /api/project', { folder }), other)
+  await begin(page, s.app, s.repo)
+  const stop = page.getByRole('button', { name: 'Parar', exact: true })
+  await stop.waitFor() // The screen of the run is there, so nothing else moves.
+  const side = page.getByRole('complementary')
+  const menu = page.getByRole('group', { name: 'repo' })
+  const remove = menu.getByRole('button', { name: 'Remover da lista' })
+  const listed = () => JSON.parse(readFileSync(join(s.repo, '..', 'data', 'settings.json'), 'utf8')).recent.length
+
+  await side.getByRole('button', { name: 'repo' }).click({ button: 'right' })
+  await remove.waitFor()
+  assert.deepEqual(await audit(page), [], 'menu')
+  assert.ok(await remove.isVisible())
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'menu.png') })
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  assert.equal(listed(), 2)
+  await side.getByRole('button', { name: 'repo' }).click({ button: 'right' })
+  await remove.click()
+  await side.getByRole('button', { name: 'repo' }).waitFor({ state: 'detached' })
+  assert.equal(listed(), 1)
+  assert.ok(existsSync(other))
+
+  // The open project cannot go while agents work in it.
+  await until(() => s.calls('a').length === 1)
+  await side.locator('.current').click({ button: 'right' })
+  await remove.click()
+  await menu.getByText('O Octtum ainda está trabalhando neste projeto').waitFor()
+  assert.equal(listed(), 1)
+  await page.keyboard.press('Escape')
+  await stop.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Parar', exact: true }).click()
+  await stop.waitFor({ state: 'detached' })
+  await side.locator('.current').click({ button: 'right' })
+  await remove.click()
+  await page.getByText('Nenhum projeto ainda.').waitFor()
+  assert.equal(await side.locator('.current').count(), 0)
+  assert.equal(listed(), 0)
+  assert.ok(existsSync(join(s.repo, 'tasks')))
+  assert.deepEqual(s.problems, [])
 })
 
 test('the system is told when a run needs a person and when it ends', LIMIT, async (t) => {

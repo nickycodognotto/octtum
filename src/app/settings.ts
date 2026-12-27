@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { basename, dirname } from 'node:path'
 
 export type Settings = { lang?: 'en' | 'pt'; concurrency: number; recent: string[] }
-export type AppInfo = { version: string; concurrency: number; recent: { path: string; name: string; missing: boolean }[] }
+export type AppInfo = { version: string; concurrency: number; /** The folder of the open project, or empty. */ open: string; recent: { path: string; name: string; missing: boolean }[] }
 
 const MAX_RECENT = 12
 

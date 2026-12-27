@@ -29,7 +29,6 @@ export async function answer(session: Session, path: string, body: any): Promise
 async function route(session: Session, path: string, body: any): Promise<unknown> {
   if (path === 'GET /api/status') return session.status()
   if (path === 'POST /api/project') { await session.open(String(body.folder ?? '')); return }
-  if (path === 'POST /api/sample') return session.openSample()
   if (path === 'POST /api/project/create') return session.createRepo()
   if (path === 'GET /api/architect') return session.architect.view()
   const talk = /^POST \/api\/architect\/(\w+)$/.exec(path)?.[1]
@@ -40,6 +39,8 @@ async function route(session: Session, path: string, body: any): Promise<unknown
   const [, method, run = '', kind, task] = /^(GET|POST) \/api\/runs\/([\d-]+)\/(\w+)(?:\/([a-z0-9-]+))?$/.exec(path) ?? []
   if (method && !RUN_ID.test(run)) throw new UserError('This run does not exist in this project.')
   if (method === 'GET' && kind === 'report') return buildReport(session.state(run), session.repo!)
+  if (method === 'GET' && kind === 'finish') return session.ending(run)
+  if (method === 'POST' && kind === 'finish') return session.finish(run, String(body.action), body)
   if (method === 'GET' && kind === 'diff' && task) return { ...(await session.diff(run, task)), folder: session.worktree(run, task) }
   if (method === 'POST' && kind === 'actions') return session.act(run, String(body.action), body)
   throw new UserError('Not found.')

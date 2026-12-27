@@ -57,6 +57,8 @@ export async function addWorktree(repo: string, path: string, branch: string, st
   await git(repo, 'worktree', 'add', ...(exists ? [path, branch] : ['-b', branch, path, start]))
 }
 
+export const isAncestor = async (repo: string, old: string, recent: string) => (await tryGit(repo, 'merge-base', '--is-ancestor', old, recent)).ok
+
 /** Returns an error description when the merge conflicts; the worktree is left without a pending merge. */
 export async function mergeBranch(cwd: string, branch: string): Promise<string | undefined> {
   const result = await tryGit(cwd, ...(await identity(cwd)), 'merge', '--no-edit', '--no-verify', branch)

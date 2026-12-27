@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { Advice, Option } from '../core/advice.ts'
 import type { Plan, Setup, StartRequest, Status } from '../server/session.ts'
 import { api } from './api.ts'
 import { plural, say, t, type Key } from './i18n.ts'
@@ -75,6 +76,20 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
     : compare ? { kind: 'compare', folder: source, setups, repetitions, concurrency: atOnce, question }
     : { kind: 'tasks', folder: source, setup, concurrency: atOnce }
 
+  // Without Claude Code there is no model Octtum can name by itself.
+  const suggests = !compare && step === 2 && Boolean(source) && !status.claude
+  const { value: planned } = useLoad(() => (suggests ? api<Plan>('/api/plan', { kind: 'tasks', folder: source, setup: {}, concurrency: 1 }) : Promise.resolve(undefined)), `${suggests} ${source}`)
+  const advice = planned?.advice
+  const decided = useRef('')
+  const pick = (o: Option) => { setSetup({ model: o.model, reviewer: o.reviewer }); setAtOnce(o.concurrency) }
+  const change = (next: Setup) => { decided.current = source; setSetup(next) }
+  // The project's own setup wins over the suggestion, and so does anything the person already changed.
+  useEffect(() => {
+    if (!advice || decided.current === source) return
+    decided.current = source
+    if (!status.config?.model && !status.config?.reviewer) pick(advice.options.find((o) => o.id === 'recommended')!)
+  }, [advice, source])
+
   // The heading takes the focus on each step, so that keyboard and screen reader users follow along.
   useEffect(() => { document.querySelector<HTMLElement>('#step')?.focus() }, [step])
   const names: Key[] = ['stepTasks', 'stepSetup', 'stepReview']
@@ -107,9 +122,10 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
 
       {step === 2 && (
         <form onSubmit={(e) => { e.preventDefault(); go(3) }}>
+          {advice && <Suggested advice={advice} setup={setup} atOnce={atOnce} onPick={(o) => { decided.current = source; pick(o) }} />}
           {!compare && <div className="fields">
-            <ModelPicker services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => setSetup({ ...setup, model })} />
-            <ModelPicker services={status.services} label={t('reviewer')} none value={setup.reviewer ?? ''} onChange={(reviewer) => setSetup({ ...setup, reviewer })} />
+            <ModelPicker services={status.services} label={t('devModel')} value={setup.model ?? ''} onChange={(model) => change({ ...setup, model })} />
+            <ModelPicker services={status.services} label={t('reviewer')} none value={setup.reviewer ?? ''} onChange={(reviewer) => change({ ...setup, reviewer })} />
           </div>}
           {compare && <>
             <h3>{t('setups')}</h3>
@@ -128,7 +144,7 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
           </>}
           <div className="fields">
             {compare && <Whole label={t('repetitions')} value={repetitions} onChange={setRepetitions} />}
-            <Whole label={t('atOnce')} value={atOnce} onChange={setAtOnce} />
+            <Whole label={t('atOnce')} value={atOnce} onChange={(n) => { decided.current = source; setAtOnce(n) }} />
           </div>
           <div className="row"><button type="submit" className="primary">{t('next')}</button><button type="button" onClick={() => go(1)}>{t('back')}</button></div>
         </form>
@@ -136,6 +152,28 @@ export function NewRun({ status, query, reload }: { status: Status; query: URLSe
 
       {step === 3 && <Review request={request} back={() => go(isFile ? 1 : 2)} status={status} />}
     </main>
+  )
+}
+
+const NAMES = { light: 'setupLight', recommended: 'setupRecommended', careful: 'setupCareful' } as const
+const named = (model: string) => model[0]!.toUpperCase() + model.slice(1)
+
+/** Three setups that fit these tasks, with the reason in plain words. Every field stays open below. */
+function Suggested({ advice, setup, atOnce, onPick }: { advice: Advice; setup: Setup; atOnce: number; onPick: (o: Option) => void }) {
+  const why = [
+    advice.tasks === 1 ? t('adviceOne') : advice.atOnce === 1 ? t('adviceChain') : t('adviceWide', { n: advice.atOnce }),
+    advice.large > 0 && plural(advice.large, 'adviceLarge1', 'adviceLarge'),
+    advice.unguarded > 0 && plural(advice.unguarded, 'adviceUnguarded1', 'adviceUnguarded'),
+  ].filter(Boolean).join(' ')
+  return (
+    <fieldset className="suggested">
+      <legend>{t('suggested')}</legend>
+      <p>{why}</p>
+      <div>{advice.options.map((o) => <label key={o.id}>
+        <input type="radio" name="suggested" checked={setup.model === o.model && (setup.reviewer ?? '') === o.reviewer && atOnce === o.concurrency} onChange={() => onPick(o)} />
+        <span><strong>{t(NAMES[o.id])}</strong><span>{plural(o.concurrency, 'agents1', 'agents')}, {named(o.model)}</span><span>{o.reviewer ? t('withReviewer', { name: named(o.reviewer) }) : t('noReviewer')}</span><span className="dim">{t('upTo', { n: advice.tasks * (o.reviewer ? 5 : 3) })}</span></span>
+      </label>)}</div>
+    </fieldset>
   )
 }
 

@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
+import { advise, type Advice } from '../core/advice.ts'
 import { Architect } from '../core/architect.ts'
 import { claudeProblem, modelsOf, modelsProblem } from '../core/engines/index.ts'
 import { Engine, maxSessions } from '../core/engine.ts'
 import { keepAwake } from '../core/exec.ts'
+import { ending, FinishError, merge, pullRequest, type Ending } from '../core/finish.ts'
 import { connected } from '../core/services.ts'
 import { createRepo, git, hasGit, inRepo, isDirty, realPath, repoRoot, tryGit } from '../core/git.ts'
 import { lockOwner, RunLog, type Comparison, type LoggedEvent, type RunState } from '../core/log.ts'
@@ -25,6 +27,8 @@ export type Plan = {
   sessions: number
   concurrency: number
   setup?: string
+  /** Setups that fit these tasks. Not for comparisons, where the setups are the question. */
+  advice?: Advice
   configs?: { name: string; model?: string; reviewer?: string }[]
 }
 export type Status = {
@@ -44,8 +48,6 @@ export type Status = {
   folders: { path: string; tasks: number }[]
   experiments: string[]
   runs: RunSummary[]
-  sample: string
-  isSample: boolean
   /** An empty folder, which Octtum can prepare by itself. */
   empty: boolean
   /** There is a conversation with the Architect in this project. */
@@ -61,15 +63,12 @@ export class UserError extends Error {
   }
 }
 
-const SAMPLE = join(import.meta.dirname, '..', '..', 'samples', 'text-tools')
 export const RUN_ID = /^\d{14}(-\d+)?$/
 
 export class Session {
   /** The folder Octtum was started in, or the one opened later. Empty while the app has no project open. */
   folder: string
   repo?: string
-  sampleFolder = process.env.OCTTUM_SAMPLE_DIR ?? join(homedir(), 'octtum-sample')
-  sampleSource = SAMPLE
   /** Agents at the same time, for projects that do not say. */
   usualConcurrency = 3
   keepAwake = keepAwake
@@ -80,7 +79,8 @@ export class Session {
 
   constructor(folder = '') { this.folder = folder }
 
-  get busy() { return this.engines.size > 0 || Boolean(this.talk?.busy) }
+  private finishing?: { abort: AbortController; done: Promise<unknown> }
+  get busy() { return this.engines.size > 0 || Boolean(this.finishing) || Boolean(this.talk?.busy) }
 
   private talk?: Architect
   private talkRepo?: string
@@ -109,6 +109,13 @@ export class Session {
     this.repo = (await hasGit()) ? await repoRoot(path) : undefined
   }
 
+  /** Closes the project. Its files, runs and conversation stay in the folder. */
+  leave() {
+    if (this.busy) throw new UserError('Octtum is still working in this project. Stop it before removing the project.')
+    this.folder = ''
+    this.repo = undefined
+  }
+
   private get root(): string {
     if (!this.repo) throw new UserError('This folder is not a git repository.')
     return this.repo
@@ -128,7 +135,7 @@ export class Session {
     const status: Status = {
       empty: Boolean(folder) && isEmpty(folder), talked: repo !== undefined && existsSync(join(repo, '.octtum', 'architect', 'chat.jsonl')),
       platform: process.platform, git, repo, folder, name: basename(repo ?? folder), dirty: false, commits: false, claude: await this.claudeProblem(), services: connected(),
-      folders: [], experiments: [], runs: [], sample: this.sampleFolder.replace(homedir(), '~'), isSample: repo !== undefined && existsSync(this.sampleFolder) && realPath(this.sampleFolder) === repo,
+      folders: [], experiments: [], runs: [],
     }
     if (!repo) return status
     status.commits = (await tryGit(repo, 'rev-parse', '--verify', '--quiet', 'HEAD')).ok
@@ -223,7 +230,7 @@ export class Session {
     const { tasks, source, config, comparison } = await this.prepare(request)
     return {
       tasks: source.map(({ id, title, dependsOn, acceptance }) => ({ id, title, dependsOn, acceptance })),
-      executions: tasks.length, concurrency: config.concurrency, setup: config.setup,
+      executions: tasks.length, concurrency: config.concurrency, setup: config.setup, advice: comparison ? undefined : advise(source, loadConfig(this.root, this.usualConcurrency).concurrency),
       sessions: tasks.reduce((n, t) => n + maxSessions(t.cell ? comparison!.harnesses[t.cell.config]! : config.harness), 0),
       configs: comparison && Object.entries(comparison.harnesses).map(([name, h]) => ({ name, model: h.model, reviewer: h.reviewer && (h.reviewer.model ?? 'default') })),
     }
@@ -280,6 +287,10 @@ export class Session {
       case 'cancel':
         if (!live) throw new UserError('The run is not in progress, so there is nothing to cancel.')
         return live.cancel(task)
+      case 'hold': case 'note':
+        if (!live) throw new UserError('The run is not in progress. Resume it first.')
+        if (action === 'note' && !message?.trim()) throw new UserError('Write a message first.')
+        try { return action === 'hold' ? await live.hold(task) : live.note(task, message!.trim().slice(0, 4000)) } catch (error) { throw new UserError((error as Error).message) }
       case 'retry': case 'verify': {
         const engine = live ?? await this.reopen(run)
         const own = !this.engines.has(run)
@@ -309,6 +320,36 @@ export class Session {
     }
   }
 
+  ending(run: string): Promise<Ending> { return ending(this.root, this.state(run)) }
+
+  /** Takes the work of a run into the project, or sends it. Only when the person asks, one at a time. */
+  async finish(run: string, action: string, { task, title, body }: { task?: unknown; title?: unknown; body?: unknown }): Promise<{ url?: string }> {
+    const state = this.state(run)
+    if (state.comparison) throw new UserError('The work of a comparison is not meant to be merged.')
+    if (this.finishing) throw new UserError('Octtum is already joining the work of a run. Wait for it to end.')
+    const repo = this.root
+    const abort = new AbortController()
+    const work = async () => {
+      if (action === 'merge') return void (await merge(repo, state, task ? String(task) : undefined, abort.signal))
+      if (action === 'pr') return pullRequest(repo, state, { title: String(title ?? '').trim().slice(0, 200) || state.definitions[0]!.title, body: String(body ?? '').slice(0, 20_000) }, abort.signal)
+      if (action === 'clean') {
+        if (this.control(run) !== 'idle') throw new UserError('The run is still in progress.')
+        const engine = Engine.open(repo, run)
+        try { return void (await engine.clean()) } finally { engine.close() }
+      }
+      throw new UserError(`Unknown action: ${action}`)
+    }
+    const sleepAgain = this.keepAwake()
+    const done = work()
+    this.finishing = { abort, done }
+    try { return (await done) ?? {} } catch (error) {
+      throw error instanceof FinishError ? new UserError(error.message, error.problems) : error
+    } finally {
+      sleepAgain()
+      this.finishing = undefined
+    }
+  }
+
   state(run: string): RunState {
     const file = join(this.root, '.octtum', 'runs', run, 'state.json')
     if (!RUN_ID.test(run) || !existsSync(file)) throw new UserError('This run does not exist in this project.')
@@ -330,21 +371,10 @@ export class Session {
     return { text: result.stdout.slice(0, MAX), cut: result.stdout.length > MAX }
   }
 
-  /** Copies the bundled example to a folder of its own and opens it. */
-  async openSample() {
-    const target = this.sampleFolder
-    if (!existsSync(target)) {
-      if (!(await hasGit())) throw new UserError('Git is not installed.')
-      cpSync(this.sampleSource, target, { recursive: true })
-      await git(target, 'init', '-q', '-b', 'main')
-      await git(target, 'add', '-A')
-      await git(target, '-c', 'user.name=Octtum', '-c', 'user.email=octtum@localhost', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Sample project')
-    } else if (!existsSync(join(target, 'tasks')) || !(await repoRoot(target))) throw new UserError(`${target} already exists and is not the sample project. Move it and try again.`)
-    await this.open(target)
-  }
-
   /** Stops the agents and leaves every run ready to be resumed. */
   async close() {
+    this.finishing?.abort.abort()
+    await this.finishing?.done.catch(() => {})
     await Promise.all([...[...this.engines.values()].map((e) => e.stop()), this.talk?.stop()])
     await Promise.all(this.driving)
   }

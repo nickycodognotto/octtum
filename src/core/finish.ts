@@ -1,0 +1,162 @@
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { exec } from './exec.ts'
+import { addWorktree, git, isAncestor, mergeBranch, tryGit } from './git.ts'
+import type { RunState } from './state.ts'
+
+/** What can be done with the work of a run that passed. */
+export type Ending = {
+  /** Titles of the tasks that passed, in the order of the run. */
+  tasks: string[]
+  total: number
+  files: number
+  /** Where the work goes: the branch the run started from, or a new one if there was none. */
+  target: string
+  isNew: boolean
+  merged: boolean
+  /** The branch that is open in the project folder. */
+  current?: string
+  remote?: { name: string; github: boolean; main: string; /** The branch that is sent. */ branch: string }
+  pr?: string
+  /** Folders of agents that still exist. */
+  folders: number
+}
+/** Something the person can solve. The interface shows it as it is. */
+export class FinishError extends Error {
+  problems: string[]
+  constructor(message: string, problems: string[] = []) { super(message); this.problems = problems }
+}
+
+const QUIET = { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+const saved = (repo: string, run: string) => join(repo, '.octtum', 'runs', run, 'finish.json')
+type Note = { pr?: string; merged?: boolean }
+const note = (repo: string, run: string): Note => { try { return JSON.parse(readFileSync(saved(repo, run), 'utf8')) } catch { return {} } }
+
+const keep = (repo: string, run: string, more: Note) => writeFileSync(saved(repo, run), JSON.stringify({ ...note(repo, run), ...more }))
+const refOf = async (repo: string, name: string) => ((await tryGit(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${name}`)).stdout.trim() || undefined)
+const passed = (state: RunState) => state.definitions.filter((d) => state.tasks[d.id]!.status === 'verified')
+
+/** The chosen tasks that passed, with everything they were built on. */
+function chosen(state: RunState, only?: string) {
+  const good = passed(state)
+  if (!only) return good
+  const ids = new Set([only])
+  for (const id of ids) for (const dep of state.definitions.find((d) => d.id === id)?.dependsOn ?? []) ids.add(dep)
+  if (!good.some((d) => d.id === only)) throw new FinishError('This task has not passed yet.')
+  return state.definitions.filter((d) => ids.has(d.id))
+}
+/** A branch already has the work of the tasks it depends on, so only the last ones have to be joined. */
+const tipsOf = (state: RunState, tasks: RunState['definitions']) => tasks.filter((d) => !tasks.some((o) => o.dependsOn.includes(d.id))).map((d) => state.tasks[d.id]!)
+
+const targetOf = async (repo: string, state: RunState) => ((await refOf(repo, state.base)) ? { target: state.base, isNew: false } : { target: `octtum-${state.id}`, isNew: !(await refOf(repo, `octtum-${state.id}`)) })
+
+async function remoteOf(repo: string, target: string, run: string): Promise<Ending['remote']> {
+  const url = (await tryGit(repo, 'remote', 'get-url', 'origin')).stdout.trim()
+  if (!url) return
+  // Git can be told to go elsewhere than the address says, or to expand a short one, so both forms are read.
+  const written = (await tryGit(repo, 'config', '--get', 'remote.origin.url')).stdout.trim()
+  const hub = [url, written].map((x) => /github\.com[:/](.+?)(?:\.git)?\/?$/.exec(x)?.[1]).find(Boolean)
+  const head = (await tryGit(repo, 'symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD')).stdout.trim().replace(/^origin\//, '')
+  const known = async (name: string) => (await tryGit(repo, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}`)).ok
+  const main = head || ((await known('main')) ? 'main' : (await known('master')) ? 'master' : 'main')
+  // An address can carry a password, so only the name is shown.
+  return { name: hub ?? 'origin', github: Boolean(hub), main, branch: target === main ? `octtum-${run}` : target }
+}
+
+export async function ending(repo: string, state: RunState): Promise<Ending> {
+  const tasks = passed(state)
+  const { target, isNew } = await targetOf(repo, state)
+  const at = await refOf(repo, target)
+  const tips = tipsOf(state, tasks)
+  // Remembered too, because the branches of the tasks can be deleted later.
+  const merged = Boolean(note(repo, state.id).merged) || Boolean(at && tips.length) && (await Promise.all(tips.map((x) => isAncestor(repo, x.branch, at!)))).every(Boolean)
+  const files = new Set<string>()
+  for (const { branch } of tips) for (const f of (await tryGit(repo, 'diff', '--name-only', '-z', state.baseSha, branch, '--')).stdout.split('\0')) if (f) files.add(f)
+  const folders = Object.values(state.tasks).filter((x) => existsSync(join(repo, '.worktrees', state.id, x.branch.split('/').at(-1)!))).length
+  return {
+    tasks: tasks.map((d) => d.title), total: state.definitions.length, files: files.size, target, isNew, merged, folders, pr: note(repo, state.id).pr,
+    current: (await tryGit(repo, 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim() || undefined, remote: await remoteOf(repo, target, state.id),
+  }
+}
+
+/**
+ * Joins the tasks in a throwaway copy and runs the checks of all of them there. Each task passed alone; together they
+ * could still break one another. Nothing in the project changes before this ends well.
+ */
+async function together(repo: string, state: RunState, only: string | undefined, signal: AbortSignal): Promise<{ sha: string; target: string; before?: string }> {
+  const tasks = chosen(state, only)
+  if (!tasks.length) throw new FinishError('No task of this run has passed yet.')
+  const { target } = await targetOf(repo, state)
+  const before = await refOf(repo, target)
+  const tips = tipsOf(state, tasks)
+  if (before && (await Promise.all(tips.map((x) => isAncestor(repo, x.branch, before)))).every(Boolean)) return { sha: before, target, before }
+  const copy = join(repo, '.worktrees', `finish-${state.id}`)
+  const branch = `octtum-joining-${state.id}`
+  const drop = async () => {
+    await tryGit(repo, 'worktree', 'remove', '--force', copy)
+    rmSync(copy, { recursive: true, force: true })
+    await tryGit(repo, 'worktree', 'prune')
+    await tryGit(repo, 'branch', '-D', branch)
+  }
+  await drop() // left by a crash
+  try {
+    await addWorktree(repo, copy, branch, before ?? state.baseSha)
+    for (const tip of tips) if (await mergeBranch(copy, tip.branch)) throw new FinishError(`"${tip.title}" changed the same lines as other work, so it could not be joined.`)
+    const sha = await git(copy, 'rev-parse', 'HEAD')
+    const run = (command: string, minutes: number) => exec(command, [], { cwd: copy, shell: true, signal, timeoutMs: minutes * 60_000, env: { ...process.env, OCTTUM_SLOT: '1' } })
+    const { setup } = state.config
+    if (setup) {
+      const { code, output } = await run(setup, 15)
+      if (!signal.aborted && code !== 0) throw new FinishError(`The setup command failed: ${output.trim().split('\n').at(-1)?.slice(0, 300) ?? ''}`)
+    }
+    const failed: string[] = []
+    for (const task of tasks) for (const { name, command } of task.acceptance) {
+      if (signal.aborted) break
+      const { code, timedOut } = await run(command, task.verifyTimeoutMinutes)
+      if (code !== 0 || timedOut) failed.push(`${task.title}: ${name}`)
+    }
+    if (signal.aborted) throw new FinishError('Stopped before anything was joined.')
+    if (failed.length) throw new FinishError('Joined, the tasks no longer pass these checks. Nothing in your project was changed.', failed)
+    return { sha, target, before }
+  } finally { await drop() }
+}
+
+/** Moves a branch forward. Git refuses when that would lose a change of the person, and then nothing happens. */
+async function advance(repo: string, target: string, sha: string) {
+  const current = (await tryGit(repo, 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim()
+  const result = current === target ? await tryGit(repo, 'merge', '--ff-only', sha) : await tryGit(repo, 'fetch', '--quiet', '.', `${sha}:refs/heads/${target}`)
+  if (result.ok) return
+  if (/would be overwritten/.test(result.output)) throw new FinishError('You have changes that are not committed in files that this work also changes. Commit them first.')
+  throw new FinishError(`The branch ${target} could not be updated: ${result.output.split('\n').at(-1)}`)
+}
+
+export async function merge(repo: string, state: RunState, only: string | undefined, signal: AbortSignal): Promise<void> {
+  const { sha, target, before } = await together(repo, state, only, signal)
+  if (sha !== before) await advance(repo, target, sha)
+  if (!only) keep(repo, state.id, { merged: true })
+}
+
+/** Sends the work and opens a pull request. From the main branch it goes in a new one, and the main one stays as it is. */
+export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string }, signal: AbortSignal): Promise<{ url?: string }> {
+  const { sha, target, before } = await together(repo, state, undefined, signal)
+  const remote = await remoteOf(repo, target, state.id)
+  if (!remote) throw new FinishError('This project has no "origin" to send the work to.')
+  if (remote.branch === target && sha !== before) {
+    await advance(repo, target, sha)
+    keep(repo, state.id, { merged: true })
+  }
+  else if (remote.branch !== target) await advance(repo, remote.branch, sha)
+  const push = await exec('git', ['push', 'origin', `${sha}:refs/heads/${remote.branch}`], { cwd: repo, env: QUIET, signal, timeoutMs: 10 * 60_000 })
+  if (push.code !== 0) throw new FinishError(`The branch could not be sent: ${push.output.trim().split('\n').slice(-3).join(' ').slice(0, 400)}`)
+  if (!remote.github) return {}
+  const page = `https://github.com/${remote.name}/compare/${encodeURIComponent(remote.main)}...${encodeURIComponent(remote.branch)}?expand=1`
+  let output = ''
+  try {
+    const made = await exec(process.env.OCTTUM_GH ?? 'gh', ['pr', 'create', '--base', remote.main, '--head', remote.branch, '--title', text.title, '--body', text.body], { cwd: repo, env: { ...QUIET, GH_PROMPT_DISABLED: '1' }, signal, timeoutMs: 60_000 })
+    output = made.output
+  } catch { /* gh is not installed: the page of GitHub does the rest */ }
+  // When there is one already, gh names it.
+  const pr = /https:\/\/github\.com\/\S+\/pull\/\d+/.exec(output)?.[0]
+  if (pr) keep(repo, state.id, { pr })
+  return { url: pr ?? page }
+}

@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { Status } from '../server/session.ts'
 import { api, desktop } from './api.ts'
 import { say, t } from './i18n.ts'
 import { Octopus } from './Octopus.tsx'
 import { Copy, Problem, State, useAction } from './parts.tsx'
-import { doneCount, PHASE, phaseOf, runDate, type Look } from './view.ts'
+import { doneCount, IDEA, PHASE, phaseOf, runDate, type Look } from './view.ts'
 
 const GOOD: Look = { label: 'passed', tone: 'good', icon: 'check' }
 const BAD: Look = { label: 'failed', tone: 'bad', icon: 'cross' }
@@ -40,15 +40,10 @@ export function Checks({ status, all, tools = false }: { status: Status; all: bo
 export const canRun = (s: Status) => Boolean(s.repo && s.commits && (!s.claude || s.services.length) && !s.config?.problems.length)
 
 export function Start({ status, reload }: { status: Status; reload: () => void }) {
-  const sample = useAction()
   const project = useAction()
   const [folder, setFolder] = useState('')
+  useEffect(() => sessionStorage.removeItem(IDEA), []) // It was meant for a conversation that did not begin.
   const ok = canRun(status)
-  const openSample = () => sample.run(async () => {
-    if (!status.isSample) await api('/api/sample', {})
-    reload()
-    location.hash = '#/new?folder=tasks&step=3'
-  })
   const openProject = (event: FormEvent) => {
     event.preventDefault()
     void project.run(async () => { await api('/api/project', { folder }); setFolder(''); reload() })
@@ -62,9 +57,7 @@ export function Start({ status, reload }: { status: Status; reload: () => void }
           {ok && <a className={`button${status.folders.length ? ' primary' : ''}`} href="#/new">{t('newRun')}</a>}
           {(ok || status.empty) && <a className={`button${status.folders.length ? '' : ' primary'}`} href="#/architect">{t(status.talked ? 'continueTalk' : 'talkToArchitect')}</a>}
           {ok && <a className="button" href="#/new?kind=compare">{t('newComparison')}</a>}
-          {(!ok || status.isSample || !desktop) && <button type="button" disabled={sample.busy || Boolean(status.claude)} onClick={openSample}>{t(status.isSample ? 'runSample' : 'sample')}</button>}
         </div>
-        {sample.error && <Problem error={sample.error} />}
       </div>
       {(!ok || status.dirty) && <section>
         <h2>{t('ready')}</h2>

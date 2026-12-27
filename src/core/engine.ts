@@ -41,6 +41,9 @@ export class Engine {
   readonly repo: string
   readonly log: RunLog
   private active = new Map<string, { slot: number; abort: AbortController; done: Promise<void> }>()
+  /** Sessions in progress that a person can interrupt to add something. */
+  private steering = new Map<string, AbortController>()
+  private notesRead = new Map<string, number>()
   private stopping = false
   private wake: (() => void)[] = []
   private resumeTimer?: NodeJS.Timeout
@@ -141,6 +144,29 @@ export class Engine {
     await active?.done
     this.pump()
   }
+
+  /** Stops the agent of one task and leaves its work waiting for the person. The rest of the run goes on. */
+  async hold(id: string) {
+    this.refuseInComparison()
+    const { status } = this.task(id)
+    if (status !== 'queued' && !IN_PROGRESS.includes(status)) throw new Error(`${id} is ${status}, so there is nothing to interrupt`)
+    const active = this.active.get(id)
+    this.setStatus(id, 'needs_human', 'stopped by you', 'stopped')
+    active?.abort.abort()
+    this.wakeAll()
+    await active?.done
+    this.pump()
+  }
+
+  /** Something the person adds to a task that is waiting or in progress. An agent at work stops, reads it and goes on. */
+  note(id: string, message: string) {
+    this.refuseInComparison()
+    const { status } = this.task(id)
+    if (!['queued', 'blocked', ...IN_PROGRESS].includes(status)) throw new Error(`${id} is ${status}, so nobody would read this`)
+    this.log.append({ type: 'noted', data: { message } }, id)
+    this.steering.get(id)?.abort()
+  }
+  private unread(id: string) { return (this.task(id).notes?.length ?? 0) > (this.notesRead.get(id) ?? 0) }
 
   private refuseInComparison() {
     if (this.state.comparison) throw new Error('This is a comparison. Human help would change its result; use "octtum resume" to repeat executions that were not measured.')
@@ -280,7 +306,8 @@ export class Engine {
     if (state.message) resumePrompt = `A person reviewed your work on this task and says:\n\n${state.message}\n\nContinue.`
     else if (state.sessionId) resumePrompt = INTERRUPTED
 
-    while (this.task(task.id).attemptsInSet < MAX_ATTEMPTS) {
+    // A new wish of the person is worth one more attempt.
+    while (this.task(task.id).attemptsInSet < MAX_ATTEMPTS || this.unread(task.id)) {
       await this.whileRunning(guard)
       this.setStatus(task.id, 'running')
       this.log.append({ type: 'attempt_started', data: {} }, task.id)
@@ -294,7 +321,12 @@ export class Engine {
       this.setStatus(task.id, 'verifying')
       const { reason, criteria, violations } = await this.check(task, cwd, slot, signal, timedOut)
       guard()
-      this.log.append({ type: 'attempt_finished', data: { ok: !reason, reason, sha: await head(cwd), criteria, violations } }, task.id)
+      this.log.append({ type: 'attempt_finished', data: { ok: !reason, reason, sha: await head(cwd), criteria, violations, notes: this.notesRead.get(task.id) } }, task.id)
+      this.notesRead.delete(task.id)
+      if (!reason && this.unread(task.id)) {
+        resumePrompt = undefined
+        continue
+      }
       if (!reason) {
         await this.warn(task)
         this.setStatus(task.id, 'verified')
@@ -351,7 +383,9 @@ export class Engine {
     const commands = [...(hidden ? [] : task.acceptance.map((c) => c.command)), ...(setup ? [setup] : [])]
     const allowedTools = [...(harness.allowedTools ?? ['Read', 'Edit', 'Write', 'Glob', 'Grep', ...commands.map((c) => `Bash(${c})`)]), ...(this.task(task.id).allowed ?? [])]
     const result = await this.session(task, 'dev', signal, guard, (interrupted) => {
-      const next = prompt ?? (interrupted ? INTERRUPTED : undefined)
+      const notes = this.task(task.id).notes ?? []
+      this.notesRead.set(task.id, notes.length)
+      const next = [prompt ?? (interrupted ? INTERRUPTED : undefined), notes.length ? `The person following your work adds:\n\n${notes.join('\n\n')}` : undefined].filter(Boolean).join('\n\n') || undefined
       const resume = next ? this.task(task.id).sessionId : undefined
       return {
         model: harness.model, permissionMode: harness.permissionMode, allowedTools, settings: harness.settings, resume, costSoFar: resume ? this.task(task.id).costs[resume] : undefined,
@@ -394,15 +428,22 @@ export class Engine {
     let crashed = false
     for (let interrupted = false; ; interrupted = true) {
       const began = Date.now()
+      const steer = new AbortController()
+      if (role === 'dev') this.steering.set(task.id, steer)
       const result = await runAgent({
-        ...request(interrupted), cwd: this.worktree(task.id), instructions: this.harness(task).instructions, signal,
+        ...request(interrupted), cwd: this.worktree(task.id), instructions: this.harness(task).instructions, signal: AbortSignal.any([signal, steer.signal]),
         timeoutMs: task.timeoutMinutes * 60_000,
         rawLog: join(this.log.dir, `${basename(this.task(task.id).branch)}.${this.task(task.id).attempts + 1}.${role}.raw.jsonl`),
         home: join(this.log.dir, 'engines', `${basename(this.task(task.id).branch)}.${role}`),
         onEvent: (event) => this.log.append({ type: 'agent', data: { ...event, role } }, task.id),
       })
       this.log.append({ type: 'agent_finished', data: { role, outcome: result.outcome, usage: result.usage, durationMs: result.durationMs, message: result.message?.slice(0, 2000), sessionId: result.sessionId, sessionCostUsd: result.sessionCostUsd, forget: result.forget } }, task.id)
+      this.steering.delete(task.id)
       guard()
+      if (steer.signal.aborted) {
+        await this.whileRunning(guard)
+        continue
+      }
       if (this.wokeAt >= began) {
         if (task.cell) throw new Restart(SLEPT)
         if (result.outcome === 'timeout' || result.outcome === 'error') continue

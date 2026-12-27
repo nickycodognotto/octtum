@@ -50,7 +50,8 @@ export function project(t: TestContext, specs: Record<string, Spec>, options: { 
     create: () => Engine.create(repo, loadTasks(join(repo, 'tasks')), loadConfig(repo), (e) => events.push(e)),
     calls: (id: string): { prompt: string; args: string[] }[] => {
       const file = join(fake, `${id}.calls`)
-      return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []
+      // The last piece is empty, or a line that is still being written.
+      return existsSync(file) ? readFileSync(file, 'utf8').split('\n').slice(0, -1).map((l) => JSON.parse(l)) : []
     },
     timeline: () => readFileSync(join(fake, 'timeline'), 'utf8').trim().split('\n'),
   }

@@ -1,4 +1,0 @@
-model: haiku
-concurrency: 3
-protected:
-  - tests/**

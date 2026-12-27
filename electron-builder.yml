@@ -3,15 +3,14 @@ productName: Octtum
 copyright: Copyright (c) 2026 Octtum contributors
 artifactName: Octtum-${version}-${os}-${arch}.${ext}
 directories:
-  output: dist/installers
+  # The ending keeps the Mac's search (Spotlight) out, or every build would show up as one more Octtum.
+  output: dist/installers.noindex
 # Everything is already bundled in dist/app, so no package goes along.
 files:
   - dist/app/**
   - package.json
   - "!node_modules/**"
 extraResources:
-  - from: samples
-    to: samples
   - LICENSE
   - from: node_modules/opencode-ai/LICENSE
     to: opencode/LICENSE

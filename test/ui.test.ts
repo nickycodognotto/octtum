@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { exportRecording } from '../src/server/recording.ts'
 import { startServer } from '../src/server/server.ts'
-import { placeTasks } from '../src/ui/view.ts'
+import { aiOf, placeBlocks, placeTasks, viewOf } from '../src/ui/view.ts'
 import { timeline } from '../src/ui/store.ts'
 import { audit, chrome, openPage } from './browser.ts'
-import { project } from './helpers.ts'
+import { project, until } from './helpers.ts'
 
 const needsChrome = { skip: chrome ? false : 'Chrome is not installed' }
 
@@ -19,6 +19,105 @@ test('an arrow never runs behind a task', () => {
   assert.deepEqual([at.get('near')!.x, at.get('mid')!.x, at.get('end')!.x], [0, 1, 2])
   assert.notEqual(at.get('mid')!.y, at.get('far')!.y)
   assert.equal(new Set([...at.values()].map((p) => `${p.x}/${p.y}`)).size, 4)
+})
+
+test('each chat says which AI works, and in which program', () => {
+  const seen = (model?: string) => { const { name, detail } = aiOf(model); return `${name} / ${detail}` }
+  assert.deepEqual([undefined, 'opus', 'claude-opus-5-6', 'claude-haiku-4-5-20251001', 'anthropic/claude-sonnet-5-6', 'openai/gpt-x', 'openrouter/google/gemini-y', 'ollama/coder:7b'].map(seen), [
+    'Claude / Claude Code', 'Claude / Opus, Claude Code', 'Claude / Opus 5.6, Claude Code', 'Claude / Haiku 4.5, Claude Code',
+    'Claude / Sonnet 5.6, OpenCode', 'GPT / gpt-x, OpenCode', 'Gemini / gemini-y, OpenCode', 'coder:7b / OpenCode'])
+})
+
+test('blocks of the canvas never touch, open or closed', () => {
+  const tasks = [{ id: 'a', dependsOn: [] }, { id: 'b', dependsOn: ['a'] }, { id: 'c', dependsOn: ['a'] }, { id: 'd', dependsOn: ['b', 'c'] }]
+  for (const open of [[], ['b'], ['b', 'c'], ['a', 'd']]) {
+    const { at, start } = placeBlocks(tasks, new Set(open))
+    const boxes = [...at.values(), { ...start, width: 72, height: 92 }]
+    for (const [i, p] of boxes.entries()) for (const q of boxes.slice(i + 1)) assert.ok(p.x + p.width < q.x || q.x + q.width < p.x || p.y + p.height < q.y || q.y + q.height < p.y, `${open}`)
+  }
+})
+
+test('the whole run is in view, and in a small window the open chat is', () => {
+  const tasks = ['a', 'b', 'c', 'd', 'e'].map((id, i, all) => ({ id, dependsOn: i ? [all[i - 1]!] : [] }))
+  const places = placeBlocks(tasks, new Set(['e']))
+  const seen = (id: string, screen: { width: number; height: number }) => {
+    const [v, b] = [viewOf(places, screen), places.at.get(id)!]
+    return b.x * v.zoom + v.x >= 0 && (b.x + b.width) * v.zoom + v.x <= screen.width && b.y * v.zoom + v.y >= 0 && (b.y + b.height) * v.zoom + v.y <= screen.height
+  }
+  for (const { id } of tasks) assert.ok(seen(id, { width: 1400, height: 700 }), id)
+  assert.ok(seen('e', { width: 640, height: 500 }))
+  assert.ok(!seen('a', { width: 640, height: 500 }))
+})
+
+test('a person adds something to a task at work, interrupts it and lets it go on, beside the canvas', needsChrome, async (t) => {
+  const p = project(t, { a: { steps: [{ sleep: 60_000 }, { sleep: 60_000 }, { write: { 'a.txt': 'x' } }] } })
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  const run = await page.evaluate(async () => (await (await fetch('/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'tasks', folder: 'tasks', setup: {}, concurrency: 1 }) })).json()).run)
+  await page.goto(`${new URL(server.url).origin}/#/run/${run}`)
+  await until(() => p.calls('a').length === 1)
+  await page.locator('.talk-block').click()
+  const drawer = page.getByRole('complementary', { name: 'Detalhes da tarefa' })
+  await drawer.getByLabel('Adicionar detalhes').fill('Use blue')
+  await drawer.getByRole('button', { name: 'Enviar para o agente' }).click()
+  await until(() => p.calls('a').length === 2)
+  assert.ok(p.calls('a')[1]!.args.includes('--resume') && p.calls('a')[1]!.prompt.includes('Use blue'))
+  await drawer.getByText('Você adicionou:').waitFor()
+  assert.deepEqual(await audit(page), [])
+  await drawer.getByRole('button', { name: 'Interromper' }).click()
+  await drawer.getByText('Você interrompeu esta tarefa.').waitFor()
+  await drawer.getByLabel(/Mensagem para o agente/).fill('Now green')
+  await drawer.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByText('A tarefa passou.').waitFor({ timeout: 15000 })
+  assert.ok(p.calls('a')[2]!.prompt.includes('Now green'))
+  assert.deepEqual(problems, [])
+})
+
+test('the side bar opens by itself over the page when the mouse rests on it', needsChrome, async (t) => {
+  const p = project(t, { a: {} })
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page } = await openPage(t)
+  await page.goto(server.url)
+  await page.getByRole('button', { name: 'Barra lateral' }).click()
+  const width = (what: string) => page.locator(what).evaluate((e) => e.getBoundingClientRect().width)
+  await page.mouse.move(700, 400)
+  assert.deepEqual([await width('.side'), await width('.sheet')], [62, 62])
+  await page.mouse.move(30, 300)
+  await page.waitForTimeout(900)
+  assert.equal(await width('.sheet'), 62, 'passing over it is not enough')
+  await page.waitForFunction(() => document.querySelector('.sheet')!.getBoundingClientRect().width === 232)
+  assert.deepEqual([await width('.side'), await width('.sheet')], [62, 232], 'the page does not move')
+  assert.deepEqual(await audit(page), [])
+  await page.mouse.move(700, 400)
+  await page.waitForTimeout(500)
+  assert.equal(await width('.sheet'), 62)
+})
+
+test('the conversation and the plan scroll apart, and a message goes to the top while the octopus thinks beside it', needsChrome, async (t) => {
+  const p = project(t, {})
+  const long = Array.from({ length: 80 }, (_, i) => `Line ${i}`).join('\n')
+  writeFileSync(join(p.fake, 'architect.json'), JSON.stringify([{ result: `${long}\nOPTION: One\nOPTION: Two\nOPTION: Three` }, { sleep: 1500, result: 'Fine' }]))
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  await page.goto(`${new URL(server.url).origin}/#/architect`)
+  await page.getByLabel('Mensagem', { exact: true }).fill('First idea')
+  await page.getByRole('button', { name: 'Enviar' }).click()
+  await page.getByRole('group', { name: 'Escolha uma resposta' }).getByRole('button').nth(2).waitFor()
+  assert.deepEqual(await audit(page), [])
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, 'the page itself does not scroll')
+  assert.equal(await page.getByPlaceholder('Ou escreva a sua resposta').count(), 1)
+  await page.getByRole('button', { name: 'Two' }).click()
+  await page.locator('.thinking').waitFor()
+  assert.equal(await page.locator('.octopus').count(), 1)
+  const [top, message] = await page.evaluate(() => [document.querySelector('.flow')!.getBoundingClientRect().top, document.querySelector('.turn li')!.getBoundingClientRect().top])
+  assert.ok(Math.abs(top! - message!) < 3, `${top} ${message}`)
+  await page.getByText('Fine').waitFor()
+  assert.deepEqual(problems, [])
 })
 
 test('long waits are shortened and marked in a recording', () => {
@@ -44,28 +143,41 @@ test('from the first page to a fixed task, with the keyboard and in both languag
   await check('step 1')
   await page.getByRole('button', { name: 'Continuar' }).press('Enter')
   await page.getByLabel('Modelo que faz o trabalho').waitFor()
+  await page.getByRole('radio', { name: /Recomendada/, checked: true }).waitFor()
+  await page.getByText('2 agentes, Sonnet').waitFor()
   await check('step 2')
   await page.getByRole('button', { name: 'Continuar' }).press('Enter')
   await page.getByRole('button', { name: 'Começar 3 execuções' }).waitFor()
   await check('step 3')
   await page.getByRole('button', { name: 'Começar 3 execuções' }).press('Enter')
-  await page.getByRole('heading', { name: 'Precisa de você: 1' }).waitFor({ timeout: 15000 })
+  await page.getByText('Precisa de você: 1').first().waitFor({ timeout: 15000 })
   await page.getByText('O agente tentou 3 vezes e isto ainda falha: check 1.').waitFor()
   assert.match(await page.title(), /^\(1\) Precisa de você/)
   await check('monitor')
   await page.reload()
-  await page.getByRole('heading', { name: 'Precisa de você: 1' }).waitFor()
+  await page.getByText('Precisa de você: 1').first().waitFor()
   await page.getByRole('button', { name: 'Switch to English' }).click()
-  await page.getByRole('heading', { name: 'Needs you: 1' }).waitFor()
+  await page.getByText('Needs you: 1').first().waitFor()
   await page.getByRole('link', { name: /See what happened/ }).click()
-  await page.getByLabel(/Message to the agent/).fill('write count.txt')
-  await check('task')
+  const drawer = page.getByRole('complementary', { name: 'Details of the task' })
+  await drawer.getByLabel(/Message to the agent/).fill('write count.txt')
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('.drawer') !== null), true, 'the focus follows')
+  await check('drawer')
   await page.getByRole('button', { name: 'Try again' }).click()
   await page.getByText('Passed', { exact: true }).first().waitFor({ timeout: 15000 })
-  await page.getByText('git merge').waitFor()
-  await check('task that passed')
-  await page.getByRole('link', { name: 'Progress' }).click()
   await page.getByText('All 3 tasks passed.').waitFor({ timeout: 15000 })
+  await drawer.getByText(/^octtum\//).waitFor()
+  await check('task that passed')
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({ state: 'detached' })
+  await page.getByRole('table').getByRole('link', { name: 'Task cli' }).click()
+  await page.getByRole('button', { name: 'Merge only this task into main' }).waitFor()
+  await check('page of a task')
+  await page.getByRole('link', { name: 'Run', exact: true }).click()
+  await page.getByRole('region', { name: 'What now?' }).getByRole('button', { name: 'Merge', exact: true }).click()
+  await page.getByText('This work is in main.').waitFor({ timeout: 15000 })
+  await check('merged')
+  assert.deepEqual(['slug', 'count', 'cli'].map((id) => existsSync(join(p.repo, `${id}.txt`))), [true, true, true])
   assert.deepEqual(problems, [])
 })
 
@@ -93,7 +205,7 @@ test('a recording plays from a static host and from disk, and asks for nothing e
     await page.getByText('Gravação', { exact: true }).waitFor()
     await page.getByLabel('Velocidade').selectOption('32')
     await page.getByRole('button', { name: 'Reproduzir' }).click()
-    await page.getByRole('heading', { name: 'Precisa de você: 1' }).waitFor({ timeout: 15000 })
+    await page.getByText('Precisa de você: 1').first().waitFor({ timeout: 15000 })
     assert.deepEqual(await audit(page), [])
     for (const name of ['Parar', 'Pausar', 'Retomar']) assert.equal(await page.getByRole('button', { name, exact: true }).count(), 0, name)
     await page.getByRole('link', { name: /Ver o que aconteceu/ }).click()

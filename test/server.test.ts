@@ -14,7 +14,6 @@ import { project, until } from './helpers.ts'
 type Specs = Parameters<typeof project>[1]
 async function serve(t: TestContext, specs: Specs, options = {}) {
   const p = project(t, specs, options)
-  process.env.OCTTUM_SAMPLE_DIR = join(p.repo, '..', 'sample')
   const server = await startServer({ folder: p.repo })
   t.after(() => server.close())
   const origin = `http://127.0.0.1:${server.port}`
@@ -150,15 +149,6 @@ test('a plan lists what will happen, and problems name their file', async (t) =>
   await until(() => seen.state?.status === 'finished', 15000)
   const report = (await s.ask(`/api/runs/${run}/report`)).json
   assert.deepEqual([report.en[1].title, report.pt[1].title], ['Totals', 'Totais'])
-})
-
-test('the sample opens as a project of its own, ready to run', async (t) => {
-  const s = await serve(t, { a: {} })
-  assert.equal((await s.ask('/api/sample', {})).status, 200)
-  const { json } = await s.ask('/api/status')
-  assert.deepEqual([json.isSample, json.commits, json.dirty, json.folders], [true, true, false, [{ path: 'tasks', tasks: 4 }]])
-  assert.equal((await s.ask('/api/plan', { kind: 'tasks', folder: 'tasks', setup: { model: 'haiku' }, concurrency: 3 })).json.executions, 4)
-  assert.equal((await s.ask('/api/sample', {})).status, 200, 'a second time opens the same one')
 })
 
 test('a recording has no secrets, paths, names or agent text, and ends in the same states', async (t) => {

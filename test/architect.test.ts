@@ -26,13 +26,13 @@ function setup(t: TestContext, steps: Step[], files: Record<string, string> = {}
 
 test('an idea becomes tasks with their tests, and nothing in the project changes before the approval', async (t) => {
   const p = setup(t, [
-    { result: 'For whom is it?\nSUGGESTED ANSWER: Only for me' },
+    { result: 'For whom is it?\nOPTION: Only for me\nOPTION: For my team\nOPTION: For anyone' },
     { write: { ...plan('a'), 'tasks/b.md': taskFile('b', { deps: ['a'] }), 'tests/b.sh': script('b'), 'tasks/README.md': 'Left out: login.' }, result: 'Two tasks.' },
   ])
   p.put('unsaved.txt', 'mine')
   const before = [p.git('rev-parse', 'HEAD'), p.git('status', '--porcelain')]
   let view = await p.say('A tool for lists')
-  assert.deepEqual([view.entries.at(-1)!.text, view.entries.at(-1)!.suggestion, view.plan], ['For whom is it?', 'Only for me', undefined])
+  assert.deepEqual([view.entries.at(-1)!.text, view.entries.at(-1)!.options, view.plan], ['For whom is it?', ['Only for me', 'For my team', 'For anyone'], undefined])
   view = await p.say('Only for me')
   assert.deepEqual(view.plan!.tasks.map((x) => [x.id, x.dependsOn, x.acceptance[0]!.proves]), [['a', [], ['The file a exists.']], ['b', ['a'], ['The file b exists.']]])
   assert.deepEqual([view.plan!.problems, view.plan!.notes, view.plan!.sessions], [[], 'Left out: login.', 6])
@@ -145,7 +145,8 @@ test('only an empty folder is prepared', async (t) => {
   await assert.rejects(s.createRepo(), /Only an empty folder/)
 })
 
-test('the suggested answer is taken out of the message', () => {
-  assert.deepEqual(readAnswer('Which one?\n\n**SUGGESTED ANSWER:** The *first*'), { text: 'Which one?', suggestion: 'The *first' })
-  assert.deepEqual(readAnswer('Done.'), { text: 'Done.', suggestion: undefined })
+test('the possible answers are taken out of the message', () => {
+  assert.deepEqual(readAnswer('Which one?\n\n**SUGGESTED ANSWER:** The first'), { text: 'Which one?', options: ['The first'] })
+  assert.deepEqual(readAnswer('Which?\n\n- OPTION: One\n**OPTION 2:** Two\nOPTION: Three\nOPTION: Four'), { text: 'Which?', options: ['One', 'Two', 'Three'] })
+  assert.deepEqual(readAnswer('Done.'), { text: 'Done.', options: undefined })
 })

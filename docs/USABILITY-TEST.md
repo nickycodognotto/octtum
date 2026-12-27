@@ -2,10 +2,10 @@
 
 The interface is only done when people who have never seen it can use it. Needs 3 people who have not seen Octtum. About 10 minutes each.
 
-Prepare: remove `~/octtum-sample` if it is there, run `octtum ui`, give the person the start screen.
+Prepare: a small project with two or three task files, and the app open on its first screen.
 Say only: "This hands programming tasks to AI agents. Think out loud. I will not help."
 
-1. "Get the example running." Time from the start screen until the run is in progress. **Goal: under 3 minutes.**
+1. "Run the tasks of this project." Time from the start screen until the run is in progress. **Goal: under 3 minutes.**
 2. Open a run that has a task in "Needs you". "What needs you, and why?" Time to a correct answer.
    **Goal: under 10 seconds.** A task whose check is `false` gets there without a real failure.
 3. "What would you do now?" Note the first thing they click.

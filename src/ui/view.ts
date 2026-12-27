@@ -1,6 +1,7 @@
 import type { AgentEvent, Usage } from '../core/engines/engine-types.ts'
 import type { CriterionResult, LoggedEvent, Role, RunState, TaskState } from '../core/state.ts'
-import type { Control } from '../server/session.ts'
+import type { Control, Status } from '../server/session.ts'
+import { api } from './api.ts'
 import { locale, say, t, type Key } from './i18n.ts'
 
 export type Tone = 'good' | 'busy' | 'warn' | 'bad' | 'idle'
@@ -48,6 +49,7 @@ export function whyOf(state: RunState, task: TaskState): { text: string; detail?
       const n = task.attemptsInSet || task.attempts
       return failed.length ? { text: t('whyCriteria', { n, names: failed.join(', ') }) } : { text: t('whyCriteriaOther', { n }), detail: task.reason }
     }
+    case 'stopped': return { text: t('whyStopped') }
     case 'baseline': return { text: t('whyBaseline') }
     case 'setup': return { text: t('whySetup'), detail: task.reason }
     case 'conflict': return { text: t('whyConflict'), detail: task.reason }
@@ -64,28 +66,34 @@ export function warningText(warning: string): string {
   return warning
 }
 
-export type Session = { role: Role; model: string; activity: AgentEvent[]; findings?: string; reviewed: boolean; ms?: number; answering: boolean }
+export type Session = { role: Role; model: string; activity: AgentEvent[]; findings?: string; reviewed: boolean; ms?: number; answering: boolean; /** What the person added right before this session. */ added?: string[] }
 export type Check = { ok: boolean; reason?: string; criteria: CriterionResult[]; violations?: string[] }
 export type Step =
   | { kind: 'attempt'; n: number; sessions: Session[]; check?: Check }
   | { kind: 'help'; message?: string; allow?: string[] }
   | { kind: 'restart'; reason: string }
+  | { kind: 'note'; messages: string[] }
 
 /** Turns the events of one task into the story shown on its page. */
 export function storyOf(events: LoggedEvent[], id: string): Step[] {
   const steps: Step[] = []
   let current: Extract<Step, { kind: 'attempt' }> | undefined
+  let added: string[] = []
   const attempt = (n: number) => {
     if (!current) steps.push((current = { kind: 'attempt', n, sessions: [] }))
     return current
   }
   for (const e of events) {
     if (e.task !== id) continue
+    if (e.type === 'noted') added.push(e.data.message)
     if (e.type === 'attempt_started' && !current) attempt(e.attempt ?? 1)
     if (e.type === 'agent') {
       const { sessions } = attempt(e.attempt ?? 1)
       const role = e.data.role ?? 'dev'
-      if (e.data.kind === 'session') sessions.push({ role, model: e.data.model, activity: [], reviewed: false, answering: role === 'dev' && sessions.some((s) => s.role === 'reviewer') })
+      if (e.data.kind === 'session') {
+        sessions.push({ role, model: e.data.model, activity: [], reviewed: false, answering: role === 'dev' && sessions.some((s) => s.role === 'reviewer'), added: role === 'dev' && added.length ? added : undefined })
+        if (role === 'dev') added = []
+      }
       else sessions.at(-1)?.activity.push(e.data)
     }
     if (e.type === 'agent_finished') { const s = current?.sessions.at(-1); if (s) s.ms = e.data.durationMs }
@@ -97,6 +105,7 @@ export function storyOf(events: LoggedEvent[], id: string): Step[] {
     if (e.type === 'attempts_reset') { steps.push({ kind: 'help', message: e.data.message, allow: e.data.allow }); current = undefined }
     if (e.type === 'restarted') { steps.push({ kind: 'restart', reason: e.data.reason }); current = undefined }
   }
+  if (added.length) steps.push({ kind: 'note', messages: added })
   return steps
 }
 
@@ -198,3 +207,82 @@ export const runDate = (id: string) => {
   return y ? new Date(Date.UTC(+y, +mo! - 1, +d!, +h!, +mi!)).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : id
 }
 export { say }
+
+/** Which AI does a task, in the words people use. `service/model` runs in OpenCode; any other name is Claude Code. */
+export type Ai = { name: string; detail: string; family: 'claude' | 'gpt' | 'gemini' | 'other' }
+export function aiOf(model = ''): Ai {
+  const service = /^[a-z0-9-]+\/(.+)$/.exec(model)
+  const own = (service?.[1] ?? model).split('/').at(-1)!
+  const program = service ? 'OpenCode' : 'Claude Code'
+  const family = !service || /claude/i.test(own) ? 'claude' : /gpt|codex|^o\d/i.test(own) ? 'gpt' : /gemini/i.test(own) ? 'gemini' : 'other'
+  const [, kind, version] = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-(\d{1,2}(?:-\d{1,2})?)(?!\d))?/.exec(own) ?? []
+  const short = kind ? `${kind[0]!.toUpperCase()}${kind.slice(1)}${version ? ` ${version.replace('-', '.')}` : ''}` : own
+  const name = { claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', other: own || program }[family]
+  return { name, family, detail: family === 'other' || !short ? program : `${short}, ${program}` }
+}
+
+export type Shown = { said?: string; did?: string }
+/** The last thing an agent said and the last thing it did, in the attempt in progress. */
+export function shownLines(events: LoggedEvent[], id: string): Shown {
+  const out: Shown = {}
+  for (let i = events.length - 1; i >= 0 && !(out.said && out.did); i--) {
+    const e = events[i]!
+    if (e.task !== id) continue
+    if (e.type === 'attempt_started') break
+    const d = e.type === 'agent' && describeActivity(e.data)
+    if (!d) continue
+    if (d.code) out.did ??= `${t(d.verb)} ${d.text.split('\n')[0]!.slice(0, 120)}`
+    else out.said ??= d.text.trim().slice(0, 240)
+  }
+  return out
+}
+
+type Box = { x: number; y: number; width: number; height: number }
+const [CHAT, SMALL] = [{ width: 364, height: 212 }, { width: 216, height: 84 }]
+/** Room for each task: an open chat is large, the others are small. Columns and rows are as big as their biggest block. */
+export function placeBlocks(tasks: Dependent[], open: Set<string>) {
+  const [gap, space] = [60, 28]
+  const cells = placeTasks(tasks)
+  const [widths, heights]: [number[], number[]] = [[], []]
+  for (const { id } of tasks) {
+    const { x, y } = cells.get(id)!
+    const size = open.has(id) ? CHAT : SMALL
+    widths[x] = Math.max(widths[x] ?? 0, size.width)
+    heights[y] = Math.max(heights[y] ?? 0, size.height)
+  }
+  const before = (list: number[], n: number, between: number) => { let sum = 0; for (let i = 0; i < n; i++) sum += (list[i] ?? 0) + between; return sum }
+  const at = new Map<string, Box>(tasks.map(({ id }) => {
+    const { x, y } = cells.get(id)!
+    const size = open.has(id) ? CHAT : SMALL
+    return [id, { x: before(widths, x, gap), y: before(heights, y, space) + ((heights[y] ?? 0) - size.height) / 2, ...size }]
+  }))
+  const roots = tasks.filter((d) => !d.dependsOn.length).map((d) => at.get(d.id)!)
+  const middle = roots.length ? (Math.min(...roots.map((b) => b.y + b.height / 2)) + Math.max(...roots.map((b) => b.y + b.height / 2))) / 2 : 0
+  return { at, gap, open, start: { x: -72 - gap, y: middle - 46 } }
+}
+
+/** Everything in view if it stays readable. If not, the open chats are, as far as they fit. */
+export function viewOf({ at, open, start }: Pick<ReturnType<typeof placeBlocks>, 'at' | 'open' | 'start'>, screen: { width: number; height: number }) {
+  const PAD = 28
+  const bounds = (list: Box[]) => ({ left: Math.min(...list.map((b) => b.x)), top: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) })
+  const all = bounds([...at.values(), { ...start, width: 72, height: 92 }])
+  const chats = [...at].filter(([id]) => open.has(id)).map(([, b]) => b)
+  const focus = chats.length ? bounds(chats) : all
+  const [width, height] = [screen.width - PAD * 2, screen.height - PAD * 2]
+  const zoom = Math.min(1, Math.max(0.7, Math.min(width / (all.right - all.left), height / (all.bottom - all.top))))
+  const place = (from: number, to: number, middle: number, room: number) => {
+    if ((to - from) * zoom <= room) return PAD + (room - (to - from) * zoom) / 2 - from * zoom
+    return Math.min(PAD - from * zoom, Math.max(PAD + room - to * zoom, PAD + room / 2 - middle * zoom))
+  }
+  return { zoom, x: place(all.left, all.right, (focus.left + focus.right) / 2, width), y: place(all.top, all.bottom, (focus.top + focus.bottom) / 2, height) }
+}
+
+/** An idea typed on the first screen, on its way to the Architect of the project that was chosen with it. */
+export const IDEA = 'octtum-idea'
+
+/** Where to go after a project opens. A project where nothing has happened yet starts with a question. */
+export async function enterProject() {
+  sessionStorage.removeItem(IDEA)
+  const s = await api<Status>('/api/status')
+  return s.runs.length ? '#/' : s.talked ? '#/architect' : '#/begin'
+}
