@@ -45,7 +45,7 @@ export async function ignoreLocally(repo: string) {
   appendFileSync(file, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`)
 }
 
-async function identity(cwd: string): Promise<string[]> {
+export async function identity(cwd: string): Promise<string[]> {
   const hasEmail = (await tryGit(cwd, 'config', 'user.email')).ok
   const base = ['-c', 'commit.gpgsign=false']
   return hasEmail ? base : [...base, '-c', 'user.name=Octtum', '-c', 'user.email=octtum@localhost']

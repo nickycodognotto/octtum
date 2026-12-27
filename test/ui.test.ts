@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -84,6 +84,7 @@ test('the side bar opens by itself over the page when the mouse rests on it', ne
   await page.getByRole('button', { name: 'Barra lateral' }).click()
   const width = (what: string) => page.locator(what).evaluate((e) => e.getBoundingClientRect().width)
   await page.mouse.move(700, 400)
+  await page.waitForTimeout(100) // Two moves in one frame count as one, and then the mouse never left.
   assert.deepEqual([await width('.side'), await width('.sheet')], [62, 62])
   await page.mouse.move(30, 300)
   await page.waitForTimeout(150)
@@ -117,6 +118,38 @@ test('the wires move while a task runs, stay solid when it passes and never vani
   const wires = await page.locator('.react-flow__edge').evaluateAll((all) => all.map((e) => [e.classList.contains('animated'), (e.querySelector('.react-flow__edge-path') as SVGPathElement).style.strokeDasharray]))
   assert.deepEqual(wires, [[false, ''], [false, ''], [false, '']])
   assert.equal(await page.evaluate(() => (globalThis as any).lost), 0)
+})
+
+test('a merged run offers to delete the task files that the Architect wrote', needsChrome, async (t) => {
+  const p = project(t, { a: {} })
+  p.git('remote', 'add', 'origin', 'https://github.com/me/thing.git')
+  mkdirSync(join(p.repo, '.octtum', 'architect'), { recursive: true })
+  writeFileSync(join(p.repo, '.octtum', 'architect', 'chat.jsonl'), JSON.stringify({ who: 'octtum', at: '', text: '', approved: 'tasks' }) + '\n')
+  const engine = await p.create()
+  const { id } = await engine.start()
+  engine.close()
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  await page.goto(`${new URL(server.url).origin}/#/run/${id}`)
+  await page.getByRole('button', { name: 'Abrir PR' }).click()
+  assert.ok(await page.getByRole('checkbox', { name: 'Deixar os arquivos das tarefas de fora (tasks)' }).isChecked())
+  assert.deepEqual(await audit(page), [])
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'pr.png') })
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await page.getByRole('button', { name: 'Mesclar', exact: true }).click()
+  const way = page.locator('.ways li', { hasText: 'Apagar os arquivos das tarefas' })
+  await way.waitFor()
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'plans.png') })
+  await way.getByRole('button').click()
+  await way.waitFor({ state: 'detached' })
+  assert.ok(!existsSync(join(p.repo, 'tasks', 'a.md')) && existsSync(join(p.repo, 'a.txt')))
+  await page.getByRole('link', { name: 'Arquiteto' }).first().click()
+  await page.getByText('tasks').first().waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Preparar a execução' }).count(), 0)
+  await page.waitForLoadState('networkidle')
+  assert.deepEqual(problems, [])
 })
 
 test('the buttons beside each other keep their distance while the plan is checked', needsChrome, async (t) => {

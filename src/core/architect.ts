@@ -19,6 +19,8 @@ export type Entry = {
   documents?: Document[]
   /** The folder of the plan that was approved here. */
   approved?: string
+  /** The approved folder is not in the project any more. */
+  gone?: boolean
 }
 /** What a command did before any work. It has to fail, or it proves nothing. */
 export type Checked = { task: string; name: string; command: string; passed: boolean; timedOut: boolean; output: string }
@@ -86,7 +88,7 @@ export class Architect {
   async view(): Promise<ArchitectView> {
     const unanswered = !this.working && this.entries.at(-1)?.who === 'you'
     return {
-      entries: this.entries.map((e) => ({ ...e, documents: e.documents?.map((d) => d.name) })), working: this.working, since: this.working && this.since, activity: this.activity, unanswered,
+      entries: this.entries.map((e) => ({ ...e, documents: e.documents?.map((d) => d.name), gone: e.approved ? !existsSync(join(this.repo, e.approved)) : undefined })), working: this.working, since: this.working && this.since, activity: this.activity, unanswered,
       model: this.saved.model, plan: this.working === 'thinking' ? this.shown : (this.shown = await this.plan()),
     }
   }

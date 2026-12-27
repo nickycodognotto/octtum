@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { advise } from '../src/core/advice.ts'
-import { ending, merge, pullRequest } from '../src/core/finish.ts'
+import { dropPlans, ending, merge, pullRequest } from '../src/core/finish.ts'
 import type { Task } from '../src/core/tasks.ts'
 import { Session } from '../src/server/session.ts'
 import { project, until } from './helpers.ts'
@@ -17,6 +17,34 @@ async function finished(t: TestContext, specs: Parameters<typeof project>[1]) {
   engine.close()
   return { ...p, state }
 }
+
+/** The Architect of this project wrote these folders. */
+function approved(p: { repo: string }, ...folders: string[]) {
+  mkdirSync(join(p.repo, '.octtum', 'architect'), { recursive: true })
+  writeFileSync(join(p.repo, '.octtum', 'architect', 'chat.jsonl'), folders.map((f) => JSON.stringify({ who: 'octtum', text: '', approved: f }) + '\n').join(''))
+}
+
+test('the task files of a finished plan leave the branch, and nothing else does', async (t) => {
+  const p = await finished(t, { a: {}, b: {} })
+  p.put('tasks/notes.txt', 'mine')
+  p.put('tasks/README.md', 'the plan')
+  p.put('tasks-2/later.md', '---\nid: later\n---\n')
+  p.git('add', '-A'); p.git('commit', '-qm', 'files')
+  await merge(p.repo, p.state, undefined, signal)
+  assert.deepEqual((await ending(p.repo, p.state)).plans, [], 'files that a person wrote are not offered')
+  approved(p, 'tasks', 'tasks-2')
+  assert.deepEqual((await ending(p.repo, p.state)).plans, ['tasks'], 'a plan that did not run yet stays')
+  p.put('tasks/a.md', 'changed and not committed')
+  await assert.rejects(dropPlans(p.repo, p.state), /not committed/)
+  assert.equal(readFileSync(join(p.repo, 'tasks', 'a.md'), 'utf8'), 'changed and not committed')
+  p.git('checkout', '--', 'tasks/a.md')
+  p.put('unsaved.txt', 'mine')
+  await dropPlans(p.repo, p.state)
+  assert.deepEqual(['tasks/a.md', 'tasks/b.md', 'tasks/README.md', 'tasks/notes.txt', 'tasks-2/later.md', 'a.txt', 'b.txt'].map((f) => existsSync(join(p.repo, f))), [false, false, false, true, true, true, true])
+  assert.equal(p.git('status', '--porcelain'), '?? unsaved.txt')
+  assert.deepEqual((await ending(p.repo, p.state)).plans, [])
+  await assert.rejects(dropPlans(p.repo, p.state), /no task files/)
+})
 
 test('tasks that ran apart are joined, checked together and brought into the branch', async (t) => {
   const p = await finished(t, { a: {}, b: {}, c: { deps: ['a'] }, d: { checks: ['false'] } })
@@ -78,6 +106,19 @@ test('a pull request sends one branch, and never moves the main one', { skip: pr
   assert.deepEqual(await pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal), { url: 'https://github.com/me/thing/pull/7' })
   assert.deepEqual([p.git('rev-parse', 'main'), hub('rev-parse', 'main')], [main, main])
   assert.equal(hub('show', `octtum-${p.state.id}:a.txt`), 'x')
+  assert.ok(hub('ls-tree', '-r', '--name-only', `octtum-${p.state.id}`).includes('tasks/a.md'), 'files that a person wrote are sent')
+  approved(p, 'tasks')
+  await pullRequest(p.repo, p.state, { title: 'T', body: 'B', plans: true }, signal)
+  assert.ok(hub('ls-tree', '-r', '--name-only', `octtum-${p.state.id}`).includes('tasks/a.md'))
+  await pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal)
+  assert.ok(!hub('ls-tree', '-r', '--name-only', `octtum-${p.state.id}`).includes('tasks/a.md'))
+  assert.ok(existsSync(join(p.repo, 'tasks', 'a.md')), 'the project keeps them')
+  const sent = hub('rev-parse', `octtum-${p.state.id}`)
+  await new Promise((r) => setTimeout(r, 1100)) // Git dates commits by the second.
+  await pullRequest(p.repo, p.state, { title: 'T', body: 'B' }, signal)
+  assert.equal(hub('rev-parse', `octtum-${p.state.id}`), sent, 'trying again sends the same')
+  await pullRequest(p.repo, p.state, { title: 'T', body: 'B', plans: true }, signal)
+  assert.ok(hub('ls-tree', '-r', '--name-only', `octtum-${p.state.id}`).includes('tasks/a.md'), 'and another choice goes on from there')
   assert.deepEqual(readFileSync(join(p.fake, 'gh.args'), 'utf8').trim().split('\n'), ['pr', 'create', '--base', 'main', '--head', `octtum-${p.state.id}`, '--title', 'T', '--body', 'B'])
   assert.equal((await ending(p.repo, p.state)).pr, 'https://github.com/me/thing/pull/7')
   process.env.OCTTUM_GH = join(p.fake, 'missing')

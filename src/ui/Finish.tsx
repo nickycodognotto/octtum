@@ -41,11 +41,12 @@ export function Finish({ state }: { state: RunState }) {
           text={sent && !real ? t(remote.github ? 'finishPrText' : 'branchSent') : t(remote.github ? 'openPrText' : 'sendBranchText', { branch: remote.branch, name: remote.name, main: remote.main })}>
           {pr ? <a className="button" href={pr} target="_blank" rel="noreferrer">{t(real ? 'seePr' : 'finishPr')}</a>
             : remote.github ? !writing && <button type="button" disabled={busy} onClick={() => setWriting(true)}>{t('openPr')}</button>
-            : !sent && <button type="button" disabled={busy} onClick={() => void go('pr')}>{label('pr', t('sendBranch'))}</button>}
+            : !sent && <button type="button" disabled={busy} onClick={() => void go('pr', { plans: true })}>{label('pr', t('sendBranch'))}</button>}
         </Way>}
         {merged && end.folders > 0 && <Way title={t('cleanFolders')} text={t('cleanText')}><button type="button" disabled={busy} onClick={() => void go('clean')}>{t('remove')}</button></Way>}
+        {merged && end.plans.length > 0 && <Way title={t('dropPlans')} text={t('dropPlansText', { folders: end.plans.join(', '), branch: target })}><button type="button" disabled={busy} onClick={() => void go('plans')}>{t('remove')}</button></Way>}
       </ul>
-      {writing && <PrForm state={state} titles={tasks} busy={busy} send={(text) => void go('pr', text)} close={() => setWriting(false)} label={label('pr', t('prSend'))} />}
+      {writing && <PrForm state={state} plans={end.plans} titles={tasks} busy={busy} send={(text) => void go('pr', text)} close={() => setWriting(false)} label={label('pr', t('prSend'))} />}
     </section>
   )
 }
@@ -54,18 +55,20 @@ const Way = ({ title, text, done, children }: { title: string; text: string; don
   <li><div><strong className={done ? 'good' : undefined}>{done && '✓ '}{title}</strong><span className="dim">{text}</span></div>{children}</li>
 )
 
-function PrForm({ state, titles, busy, send, close, label }: { state: RunState; titles: string[]; busy: boolean; send: (text: { title: string; body: string }) => void; close: () => void; label: string }) {
+function PrForm({ state, plans, titles, busy, send, close, label }: { state: RunState; plans: string[]; titles: string[]; busy: boolean; send: (text: { title: string; body: string; plans: boolean }) => void; close: () => void; label: string }) {
   const [title, setTitle] = useState(() => { const all = titles.join(', '); return all.length > 100 ? `${all.slice(0, 99)}…` : all })
   const [body, setBody] = useState(() => {
     const proofs = state.definitions.filter((d) => state.tasks[d.id]!.status === 'verified').flatMap((d) => d.acceptance.flatMap((c) => (c.proves?.length ? c.proves : [c.name])))
     const list = (items: string[]) => items.map((x) => `- ${x}`).join('\n')
     return `## ${t('prWhat')}\n${list(titles)}\n\n## ${t('prProof')}\n${list([...new Set(proofs)])}\n`
   })
-  const submit = (event: FormEvent) => { event.preventDefault(); send({ title, body }) }
+  const [without, setWithout] = useState(true)
+  const submit = (event: FormEvent) => { event.preventDefault(); send({ title, body, plans: !without }) }
   return (
     <form className="pr" onSubmit={submit}>
       <label>{t('prTitle')}<input type="text" required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <label>{t('prBody')}<textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+      {plans.length > 0 && <label className="inline"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} />{t('leavePlans', { folders: plans.join(', ') })}</label>}
       <div className="row"><button type="submit" className="primary" disabled={busy}>{label}</button><button type="button" disabled={busy} onClick={close}>{t('cancelEdit')}</button></div>
     </form>
   )

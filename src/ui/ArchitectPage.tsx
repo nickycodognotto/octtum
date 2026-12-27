@@ -106,7 +106,7 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
   const line = (e: (typeof entries)[number], i: number) => (
     <li key={i} className={e.who} style={{ viewTransitionName: waiting && e === last ? 'prompt' : undefined }}>
       <strong>{e.who === 'you' ? t('you') : e.who === 'architect' ? t('architect') : 'Octtum'}</strong>
-      {e.approved ? <p>{t('approvedText', { folder: e.approved })} <a href={`#/new?folder=${encodeURIComponent(e.approved)}&step=2`}>{t('goToRun')}</a></p> : e.text && <p>{e.who === 'octtum' ? say(e.text) : e.text}</p>}
+      {e.approved ? <p>{t('approvedText', { folder: e.approved })} {!e.gone && <a href={`#/new?folder=${encodeURIComponent(e.approved)}&step=2`}>{t('goToRun')}</a>}</p> : e.text && <p>{e.who === 'octtum' ? say(e.text) : e.text}</p>}
       {e.documents?.map((d) => <code key={d}>{d}</code>)}
     </li>
   )

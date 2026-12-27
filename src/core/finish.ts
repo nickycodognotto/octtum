@@ -1,7 +1,8 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exec } from './exec.ts'
-import { addWorktree, git, isAncestor, mergeBranch, tryGit } from './git.ts'
+import { addWorktree, git, identity, isAncestor, mergeBranch, tryGit } from './git.ts'
 import type { RunState } from './state.ts'
 
 /** What can be done with the work of a run that passed. */
@@ -20,6 +21,8 @@ export type Ending = {
   pr?: string
   /** Folders of agents that still exist. */
   folders: number
+  /** Folders with the task files of the Architect that are still in the branch and have nothing left to run. */
+  plans: string[]
 }
 /** Something the person can solve. The interface shows it as it is. */
 export class FinishError extends Error {
@@ -63,6 +66,56 @@ async function remoteOf(repo: string, target: string, run: string): Promise<Endi
   return { name: hub ?? 'origin', github: Boolean(hub), main, branch: target === main ? `octtum-${run}` : target }
 }
 
+const json = <T>(file: string): T | undefined => { try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return undefined } }
+
+/**
+ * The task files of a commit that served their purpose. Only of folders that the Architect made: a person's own task files
+ * are never touched. A plan with a task that has not passed in any run stays whole.
+ */
+async function spent(repo: string, sha: string): Promise<{ folder: string; files: string[] }[]> {
+  const chat = join(repo, '.octtum', 'architect', 'chat.jsonl')
+  if (!existsSync(chat)) return []
+  const folders = new Set<string>()
+  for (const line of readFileSync(chat, 'utf8').split('\n')) try { const { approved } = JSON.parse(line); if (typeof approved === 'string' && /^tasks(-\d+)?$/.test(approved)) folders.add(approved) } catch { /* cut by a crash */ }
+  const runs = join(repo, '.octtum', 'runs')
+  const done = new Set<string>()
+  for (const run of existsSync(runs) ? readdirSync(runs) : []) for (const x of Object.values(json<RunState>(join(runs, run, 'state.json'))?.tasks ?? {})) if (x.status === 'verified' || x.status === 'cancelled') done.add(x.id)
+  const out: { folder: string; files: string[] }[] = []
+  for (const folder of folders) {
+    const all = (await tryGit(repo, 'ls-tree', '-r', '--name-only', '-z', sha, '--', `${folder}/`)).stdout.split('\0')
+    const files = all.filter((f) => /^[^/]+\/[^/]+\.md$/.test(f))
+    const ids = await Promise.all(files.filter((f) => !/\/readme\.md$/i.test(f)).map(async (f) => /^id:\s*["']?([a-z0-9-]+)["']?\s*$/m.exec((await tryGit(repo, 'show', `${sha}:${f}`)).stdout)?.[1]))
+    if (ids.length && ids.every((id) => id && done.has(id))) out.push({ folder, files })
+  }
+  return out
+}
+
+/** The same commit plus one that takes the task files out. Works beside the project, whose files do not change here. */
+async function withoutPlans(repo: string, sha: string): Promise<string> {
+  const files = (await spent(repo, sha)).flatMap((p) => p.files)
+  if (!files.length) return sha
+  const place = mkdtempSync(join(tmpdir(), 'octtum-'))
+  try {
+    const step = async (...args: string[]) => {
+      const { code, output } = await exec('git', args, { cwd: repo, env: { ...QUIET, GIT_INDEX_FILE: join(place, 'index') } })
+      if (code !== 0) throw new FinishError(`The task files could not be removed: ${output.trim().split('\n').at(-1)}`)
+      return output.trim()
+    }
+    await step('read-tree', sha)
+    await step('rm', '--cached', '--quiet', '--', ...files)
+    return await git(repo, ...(await identity(repo)), 'commit-tree', await step('write-tree'), '-p', sha, '-m', 'Remove the task files of finished plans')
+  } finally { rmSync(place, { recursive: true, force: true }) }
+}
+
+/** Takes the task files of finished plans out of the branch, in one commit. The tests they brought stay. */
+export async function dropPlans(repo: string, state: RunState): Promise<void> {
+  const { target } = await targetOf(repo, state)
+  const before = await refOf(repo, target)
+  const sha = before && (await withoutPlans(repo, before))
+  if (!sha || sha === before) throw new FinishError('There are no task files to remove.')
+  await advance(repo, target, sha)
+}
+
 export async function ending(repo: string, state: RunState): Promise<Ending> {
   const tasks = passed(state)
   const { target, isNew } = await targetOf(repo, state)
@@ -74,7 +127,7 @@ export async function ending(repo: string, state: RunState): Promise<Ending> {
   for (const { branch } of tips) for (const f of (await tryGit(repo, 'diff', '--name-only', '-z', state.baseSha, branch, '--')).stdout.split('\0')) if (f) files.add(f)
   const folders = Object.values(state.tasks).filter((x) => existsSync(join(repo, '.worktrees', state.id, x.branch.split('/').at(-1)!))).length
   return {
-    tasks: tasks.map((d) => d.title), total: state.definitions.length, files: files.size, target, isNew, merged, folders, pr: note(repo, state.id).pr,
+    tasks: tasks.map((d) => d.title), total: state.definitions.length, files: files.size, target, isNew, merged, folders, plans: (await spent(repo, at ?? state.baseSha)).map((p) => p.folder), pr: note(repo, state.id).pr,
     current: (await tryGit(repo, 'symbolic-ref', '--short', '-q', 'HEAD')).stdout.trim() || undefined, remote: await remoteOf(repo, target, state.id),
   }
 }
@@ -136,11 +189,21 @@ export async function merge(repo: string, state: RunState, only: string | undefi
   if (!only) keep(repo, state.id, { merged: true })
 }
 
+/** Joining the same work twice gives another commit. What an earlier try left in the branch is used again, or goes on from there. */
+async function again(repo: string, branch: string | undefined, sha: string): Promise<string> {
+  const old = branch && (await refOf(repo, branch))
+  if (!old || (await isAncestor(repo, old, sha))) return sha
+  const tree = await git(repo, 'rev-parse', `${sha}^{tree}`)
+  if ((await git(repo, 'rev-parse', `${old}^{tree}`)) === tree) return old
+  return git(repo, ...(await identity(repo)), 'commit-tree', tree, '-p', old, '-p', sha, '-m', 'Update the work')
+}
+
 /** Sends the work and opens a pull request. From the main branch it goes in a new one, and the main one stays as it is. */
-export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string }, signal: AbortSignal): Promise<{ url?: string }> {
-  const { sha, target, before } = await together(repo, state, undefined, signal)
+export async function pullRequest(repo: string, state: RunState, text: { title: string; body: string; plans?: boolean }, signal: AbortSignal): Promise<{ url?: string }> {
+  const { sha: joined, target, before } = await together(repo, state, undefined, signal)
   const remote = await remoteOf(repo, target, state.id)
   if (!remote) throw new FinishError('This project has no "origin" to send the work to.')
+  const sha = await again(repo, remote.branch === target ? undefined : remote.branch, text.plans ? joined : await withoutPlans(repo, joined))
   if (remote.branch === target && sha !== before) {
     await advance(repo, target, sha)
     keep(repo, state.id, { merged: true })

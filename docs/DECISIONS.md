@@ -246,3 +246,9 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Reason: in a real project the second plan began with about 160 thousand tokens left from the first one, and the session had to be summarised
   in the middle, which took 55 of the 425 seconds. Files are read again when needed, because the project changed in the meantime.
 - The screen shows how long the Architect has been working, because a big plan takes minutes.
+
+## ADR-046 — The task files leave the branch when they have served their purpose
+- Date: 2026-12-27 · Status: Accepted (asked for by the owner)
+- Decision: after a merge, the person can delete the task files, in one commit. A pull request leaves them out unless the person unticks it.
+  Only the folders that the Architect made count, and only when every task in them passed or was cancelled. The tests stay.
+- The commit is made beside the project and the branch only moves forward, so changes that are not committed are never lost.
