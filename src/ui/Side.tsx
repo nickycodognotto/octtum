@@ -14,7 +14,7 @@ const PATHS = {
 const Glyph = ({ name }: { name: keyof typeof PATHS }) => <svg className="glyph" viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>
 const Letter = ({ of }: { of: string }) => <span className="letter" aria-hidden="true">{of.slice(0, 1)}</span>
 const FOLDED = 'octtum-folded'
-const [HOVER_MS, LEAVE_MS] = [2000, 250]
+const [HOVER_MS, LEAVE_MS] = [400, 250]
 const NARROW = '(max-width: 700px)'
 
 /** The bar on the left. Folded, it keeps the icons, and the names stay for screen readers. Resting the mouse on it shows it whole over the page. */

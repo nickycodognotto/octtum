@@ -239,3 +239,10 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Decision: the right button on a project of the side bar removes it from the list. The folder, its runs and the conversation stay, so opening
   the folder again brings everything back, and there is no question before it. The open project can go too, but not while agents work in it.
 - Builds go to `dist/installers.noindex`: Spotlight skips folders with that ending, so a build does not look like another installed Octtum.
+
+## ADR-045 — Each plan of the Architect has its own session
+- Date: 2026-12-27 · Status: Accepted
+- Decision: approving a plan ends the session of the agent. The next message starts another one, with the whole conversation as text.
+- Reason: in a real project the second plan began with about 160 thousand tokens left from the first one, and the session had to be summarised
+  in the middle, which took 55 of the 425 seconds. Files are read again when needed, because the project changed in the meantime.
+- The screen shows how long the Architect has been working, because a big plan takes minutes.

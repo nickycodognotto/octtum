@@ -129,6 +129,8 @@ test('files of the project are never replaced, and a second plan gets its own fo
   await q.check()
   await q.architect.approve()
   const view = await q.say('one more')
+  const { prompt, args } = q.calls('architect').at(-1)!
+  assert.ok(!args.includes('--resume') && prompt.includes('You are the Architect') && prompt.includes('User: x') && prompt.includes('approved the plan in tasks/'), 'a new plan does not carry what was read for the last one')
   assert.deepEqual([view.plan!.folder, view.plan!.tasks.map((x) => x.id)], ['tasks-2', ['b']])
 })
 

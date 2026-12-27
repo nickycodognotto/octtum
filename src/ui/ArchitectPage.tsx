@@ -8,7 +8,7 @@ import { ModelPicker } from './NewRun.tsx'
 import { Octopus } from './Octopus.tsx'
 import { Icon, morph, Problem, State, useAction } from './parts.tsx'
 import { Checks } from './Start.tsx'
-import { describeActivity, IDEA, inOrder, type Look } from './view.ts'
+import { describeActivity, duration, IDEA, inOrder, type Look } from './view.ts'
 
 const POLL_MS = 800
 const PROVES: Look = { label: 'provesOk', tone: 'good', icon: 'check' }
@@ -42,6 +42,13 @@ export function ArchitectPage({ status, documents }: { status: Status; documents
       </div>
     </main>
   )
+}
+
+/** How long the work has been going on. Not read aloud, or a screen reader would never stop. */
+function Clock({ since }: { since: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
+  return <span className="clock" aria-hidden="true">{duration(Math.max(0, now - Date.parse(since)))}</span>
 }
 
 type Act = (name: string, body?: object) => Promise<boolean>
@@ -110,7 +117,7 @@ function Chat({ view, status, busy, error, act, documents: wanted }: { view: Arc
         {from > 0 && <ol className="messages">{entries.slice(0, from).map(line)}</ol>}
         {entries.length > 0 && <div className="turn" ref={turn}>
           <ol className="messages" aria-live="polite" start={from + 1}>{entries.slice(from).map((e, i) => line(e, from + i))}</ol>
-          {thinking && <div className="thinking" role="status"><Octopus size={64} busy travels /><span className="dim" key={doing?.text}>{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span>{working && <button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button>}</div>}
+          {thinking && <div className="thinking" role="status"><Octopus size={64} busy travels /><span className="dim" key={doing?.text}>{doing ? `${t(doing.verb)} ${doing.text.split('\n')[0]!.slice(0, 80)}` : t('thinking')}</span>{view.since && working === 'thinking' && <Clock since={view.since} />}{working && <button type="button" className="small" onClick={() => void act('stop')}>{t('stop')}</button>}</div>}
           {!waiting && view.unanswered && <div className="notice warn"><p>{t('unanswered')}</p><button type="button" disabled={busy} onClick={() => void act('again')}>{t('tryAgain')}</button></div>}
           {answers.length > 0 && <div className="answers" role="group" aria-label={t('chooseAnswer')}>{answers.map((a, i) => <button key={a} type="button" disabled={busy} onClick={() => void send(a, [])}><span>{a}</span>{i === 0 && answers.length > 1 && <span className="dim">{t('recommended')}</span>}</button>)}</div>}
         </div>}
@@ -152,8 +159,8 @@ function Plan({ view, busy, act }: { view: ArchitectView; busy: boolean; act: Ac
             <h3>{t('checkTitle')}</h3>
             <p>{t('checkText')}</p>
             <ul>{[...new Set(plan.tasks.flatMap((x) => x.acceptance.map((c) => c.command)))].map((c) => <li key={c}><code>{c}</code></li>)}</ul>
-            <button type="button" className="primary" disabled={!idle} onClick={() => void act('check')}>{t(working === 'checking' ? 'checkingPlan' : 'checkPlan')}</button>
-            {working === 'checking' && <button type="button" onClick={() => void act('stop')}>{t('stop')}</button>}
+            <div className="row"><button type="button" className="primary" disabled={!idle} onClick={() => void act('check')}>{t(working === 'checking' ? 'checkingPlan' : 'checkPlan')}</button>
+            {working === 'checking' && <><button type="button" onClick={() => void act('stop')}>{t('stop')}</button>{view.since && <Clock since={view.since} />}</>}</div>
           </> : bad.length ? <>
             <h3>{t('checkBad')}</h3>
             <p>{t('checkBadText')}</p>

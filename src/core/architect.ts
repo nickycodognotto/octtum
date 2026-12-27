@@ -35,6 +35,8 @@ export type PlanView = {
 export type ArchitectView = {
   entries: (Omit<Entry, 'documents'> & { documents?: string[] })[]
   working?: 'thinking' | 'checking'
+  /** When this work began. */
+  since?: string
   activity?: AgentEvent
   /** The last message has no answer, because Octtum closed or the agent was stopped. */
   unanswered: boolean
@@ -65,6 +67,7 @@ export class Architect {
   private abort?: AbortController
   private job?: Promise<void>
   private working?: ArchitectView['working']
+  private since?: string
   private activity?: AgentEvent
 
   constructor(repo: string, usual = () => 3) {
@@ -83,7 +86,7 @@ export class Architect {
   async view(): Promise<ArchitectView> {
     const unanswered = !this.working && this.entries.at(-1)?.who === 'you'
     return {
-      entries: this.entries.map((e) => ({ ...e, documents: e.documents?.map((d) => d.name) })), working: this.working, activity: this.activity, unanswered,
+      entries: this.entries.map((e) => ({ ...e, documents: e.documents?.map((d) => d.name) })), working: this.working, since: this.working && this.since, activity: this.activity, unanswered,
       model: this.saved.model, plan: this.working === 'thinking' ? this.shown : (this.shown = await this.plan()),
     }
   }
@@ -125,6 +128,7 @@ export class Architect {
   private begin(kind: 'thinking' | 'checking', work: (signal: AbortSignal) => Promise<void>) {
     this.abort = new AbortController()
     this.working = kind
+    this.since = new Date().toISOString()
     this.activity = undefined
     this.job = work(this.abort.signal).catch((error: Error) => this.say({ who: 'octtum', text: `Something went wrong: ${error.message}` })).finally(() => {
       this.working = undefined
@@ -220,7 +224,8 @@ export class Architect {
     if (taken.length) throw new ArchitectError(`These files already exist in the project: ${taken.join(', ')}`)
     await commitFiles(this.repo, this.saved.sha!, files, `Plan ${plan.tasks.length} task${plan.tasks.length === 1 ? '' : 's'} in ${plan.folder}`)
     this.shown = undefined
-    this.saved = { model: this.saved.model, session: this.saved.session }
+    // The next plan starts a new session with the conversation only. Everything read for this one would make each answer slower and dearer.
+    this.saved = { model: this.saved.model }
     this.say({ who: 'octtum', text: '', approved: plan.folder })
     return plan.folder
   }

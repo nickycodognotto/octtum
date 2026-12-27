@@ -290,7 +290,7 @@ test('the system is told when a run needs a person and when it ends', LIMIT, asy
   await begin(s.page, s.app, s.repo)
   const told = () => s.app.evaluate(() => (globalThis as any).told.map((n: any) => [n.title, n.body]))
   for (let i = 0; i < 100 && (await told()).length < 2; i++) await new Promise((r) => setTimeout(r, 100))
-  assert.deepEqual(await told(), [['Uma tarefa precisa de você', 'Task a'], ['A rodada terminou', '0 de 1 tarefas passaram.']])
+  assert.deepEqual(await told(), [['Uma tarefa precisa de você', 'Task a'], ['A execução terminou', '0 de 1 tarefas passaram.']])
   await s.app.evaluate(() => (globalThis as any).told[0].click())
   await s.page.getByRole('heading', { name: 'O que aconteceu' }).waitFor()
 })
