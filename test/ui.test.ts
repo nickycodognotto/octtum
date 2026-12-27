@@ -96,6 +96,29 @@ test('the side bar opens by itself over the page when the mouse rests on it', ne
   assert.equal(await width('.sheet'), 62)
 })
 
+test('the wires move while a task runs, stay solid when it passes and never vanish', needsChrome, async (t) => {
+  const step = (file: string) => ({ steps: [{ sleep: 900, write: { [file]: 'x' } }] })
+  const p = project(t, { a: step('a.txt'), b: { deps: ['a'], ...step('b.txt') }, c: { deps: ['b'], ...step('c.txt') } })
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page } = await openPage(t)
+  await page.goto(server.url)
+  const run = await page.evaluate(async () => (await (await fetch('/api/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'tasks', folder: 'tasks', setup: {}, concurrency: 1 }) })).json()).run)
+  await page.goto(`${new URL(server.url).origin}/#/run/${run}`)
+  await page.locator('.react-flow__edge.animated').first().waitFor({ state: 'attached' })
+  await page.evaluate(() => {
+    (globalThis as any).lost = 0
+    const look = () => { if (document.querySelectorAll('.react-flow__edge').length < 3) (globalThis as any).lost++; requestAnimationFrame(look) }
+    look()
+  })
+  await page.getByText('As 3 tarefas passaram.').waitFor()
+  await page.locator('a.block').first().click()
+  await page.waitForTimeout(500)
+  const wires = await page.locator('.react-flow__edge').evaluateAll((all) => all.map((e) => [e.classList.contains('animated'), (e.querySelector('.react-flow__edge-path') as SVGPathElement).style.strokeDasharray]))
+  assert.deepEqual(wires, [[false, ''], [false, ''], [false, '']])
+  assert.equal(await page.evaluate(() => (globalThis as any).lost), 0)
+})
+
 test('the buttons beside each other keep their distance while the plan is checked', needsChrome, async (t) => {
   const p = project(t, {})
   const task = '---\nid: a\ntitle: Task a\nacceptance:\n  - name: tests\n    command: sh tests/a.sh\n    proves: ["It works."]\nprotected: [tests/a.sh]\n---\nDo it.\n'

@@ -1,4 +1,4 @@
-import { Background, Controls, Handle, Position, ReactFlow, useReactFlow, ReactFlowProvider, type Edge, type Node, type NodeProps } from '@xyflow/react'
+import { Background, Controls, Handle, Position, ReactFlow, useReactFlow, ReactFlowProvider, type Edge, type Node, type NodeHandle, type NodeProps } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { LoggedEvent, RunState, TaskState } from '../core/state.ts'
 import { Drawer } from './Drawer.tsx'
@@ -40,6 +40,12 @@ const Start = ({ data }: NodeProps<Node<{ live: boolean; busy: boolean }, 'octop
   <div className="origin"><Octopus size={64} busy={data.busy} />{data.live ? <a href="#/architect">{t('architect')}</a> : <span>{t('architect')}</span>}<Out /></div>
 )
 const TYPES = { chat: Chat, small: Small, octopus: Start }
+
+/** Where the wires meet a block. Without this, React Flow measures the page after every change, and the wires vanish until it has. */
+const ends = (width: number, height: number): NodeHandle[] => [
+  { type: 'target', position: Position.Left, x: 0, y: height / 2, width: 1, height: 1 },
+  { type: 'source', position: Position.Right, x: width - 1, y: height / 2, width: 1, height: 1 },
+]
 
 const EDGE = { done: 'var(--good)', busy: 'var(--good)', needs: 'var(--warn)', later: 'var(--edge)' }
 const isOpen = (look: Look) => look.tone === 'busy' || look.label === 'stNeeds' || look.label === 'stInterrupted'
@@ -84,7 +90,7 @@ function Flow({ view, phase, live, picked }: Props) {
     return () => watch.disconnect()
   }, [show])
 
-  const nodes: Block[] = [{ id: ' start', type: 'octopus', position: places.start, width: 72, height: 92, focusable: false, data: { live, busy: phase === 'running' } }]
+  const nodes: Block[] = [{ id: ' start', type: 'octopus', position: places.start, width: 72, height: 92, handles: ends(72, 92).slice(1), focusable: false, data: { live, busy: phase === 'running' } }]
   const edges: Edge[] = []
   for (const d of state.definitions) {
     const [task, look, box] = [state.tasks[d.id]!, looks[d.id]!, places.at.get(d.id)!]
@@ -93,7 +99,7 @@ function Flow({ view, phase, live, picked }: Props) {
     const model = session?.model || (role === 'dev' ? state.config.harness.model : state.config.harness.reviewer?.model)
     const ai = session || isOpen(look) ? aiOf(model) : undefined
     nodes.push({
-      id: d.id, type: isOpen(look) ? 'chat' : 'small', position: { x: box.x, y: box.y }, width: box.width, height: box.height, focusable: false,
+      id: d.id, type: isOpen(look) ? 'chat' : 'small', position: { x: box.x, y: box.y }, width: box.width, height: box.height, handles: ends(box.width, box.height), focusable: false,
       data: { href: `#/run/${state.id}/look/${d.id}`, picked: picked === d.id, title: d.title, look, ai, role, lines: isOpen(look) ? shownLines(view.events, d.id) : {}, note: noteOf(state, task, look, ai, role), why: whyOf(state, task).text },
     })
     const kind = task.status === 'verified' ? 'done' : look.label === 'stNeeds' ? 'needs' : look.tone === 'busy' ? 'busy' : 'later'
