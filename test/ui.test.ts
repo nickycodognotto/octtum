@@ -114,7 +114,7 @@ test('the wires move while a task runs, stay solid when it passes and never vani
     const look = () => { if (document.querySelectorAll('.react-flow__edge').length < 3) (globalThis as any).lost++; requestAnimationFrame(look) }
     look()
   })
-  await page.getByText('As 3 tarefas passaram.').waitFor()
+  await page.getByText('As 3 tarefas passaram.').waitFor({ timeout: 40_000 }) // Windows takes seconds to copy each project.
   await page.locator('a.block').first().click()
   await page.waitForTimeout(500)
   const wires = await page.locator('.react-flow__edge').evaluateAll((all) => all.map((e) => [e.classList.contains('animated'), (e.querySelector('.react-flow__edge-path') as SVGPathElement).style.strokeDasharray]))

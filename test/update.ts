@@ -57,6 +57,9 @@ assert.match(await page.locator('.update').innerText(), /99\.0\.0/)
 console.log('ok: downloaded and offered')
 const before = asked.length
 await button.click().catch(() => {}) // The window may be gone before the answer.
+// The test holds the app open like a debugger, so it lets go once the app has had time to close by itself.
+await new Promise((r) => setTimeout(r, 5000))
+void app.close().catch(() => {})
 await wait('the old version closed', () => closed)
 if (windows) {
   await wait('the new version is installed', () => version().startsWith('99.0.0'))
