@@ -163,6 +163,27 @@ test('a merged run offers to delete the task files that the Architect wrote', ne
   assert.deepEqual(problems, [])
 })
 
+test('the options of the open project fold under its name, and stay that way', needsChrome, async (t) => {
+  const p = project(t, {})
+  const server = await startServer({ folder: p.repo })
+  t.after(() => server.close())
+  const { page, problems } = await openPage(t)
+  await page.goto(server.url)
+  const name = page.locator('.side .current')
+  const architect = page.locator('.side a[href="#/architect"]')
+  await architect.waitFor()
+  assert.equal(await name.getAttribute('aria-expanded'), 'true')
+  await name.click()
+  await architect.waitFor({ state: 'detached' })
+  await page.reload()
+  await name.waitFor()
+  assert.deepEqual([await name.getAttribute('aria-expanded'), await architect.count()], ['false', 0])
+  assert.deepEqual(await audit(page), [])
+  await name.press('Enter')
+  await architect.waitFor()
+  assert.deepEqual(problems, [])
+})
+
 test('the benchmark says what each run used, what weighed in it and how two runs compare', needsChrome, async (t) => {
   const p = project(t, { a: {}, b: { checks: ['test -f b.txt && test -f more.txt'], steps: [{ write: { 'b.txt': 'x' } }, { write: { 'b.txt': 'x', 'more.txt': 'x' } }] } }, { config: 'reviewer: { model: opus }\n' })
   const run = async () => { const engine = await p.create(); const { id } = await engine.start(); engine.close(); return id }

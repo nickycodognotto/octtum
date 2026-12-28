@@ -246,7 +246,7 @@ test('the right button removes a project from the side bar and keeps its files',
   const remove = menu.getByRole('button', { name: 'Remover da lista' })
   const listed = () => JSON.parse(readFileSync(join(s.repo, '..', 'data', 'settings.json'), 'utf8')).recent.length
 
-  await side.getByRole('button', { name: 'repo' }).click({ button: 'right' })
+  await side.locator('nav > button:not(.current)').click({ button: 'right' })
   await remove.waitFor()
   assert.deepEqual(await audit(page), [], 'menu')
   assert.ok(await remove.isVisible())
@@ -254,14 +254,15 @@ test('the right button removes a project from the side bar and keeps its files',
   await page.keyboard.press('Escape')
   await menu.waitFor({ state: 'detached' })
   assert.equal(listed(), 2)
-  await side.getByRole('button', { name: 'repo' }).click({ button: 'right' })
+  await side.locator('nav > button:not(.current)').click({ button: 'right' })
   await remove.click()
-  await side.getByRole('button', { name: 'repo' }).waitFor({ state: 'detached' })
+  await side.locator('nav > button:not(.current)').waitFor({ state: 'detached' })
   assert.equal(listed(), 1)
   assert.ok(existsSync(other))
 
   // The open project cannot go while agents work in it.
   await until(() => s.calls('a').length === 1)
+  if (process.env.OCTTUM_SHOTS) await side.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'side.png') })
   await side.locator('.current').click({ button: 'right' })
   await remove.click()
   await menu.getByText('O Octtum ainda está trabalhando neste projeto').waitFor()
