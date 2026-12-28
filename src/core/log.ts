@@ -38,8 +38,7 @@ export class RunLog {
     appendFileSync(join(this.dir, 'events.jsonl'), JSON.stringify(event) + '\n')
     this.state = reduce(this.state, event)
     const file = join(this.dir, 'state.json')
-    writeFileSync(`${file}.tmp`, JSON.stringify(this.state, null, 2))
-    renameSync(`${file}.tmp`, file)
+    replaceFile(file, JSON.stringify(this.state, null, 2))
     this.onEvent?.(event)
   }
 
@@ -69,6 +68,18 @@ export class RunLog {
 
   unlock() {
     rmSync(join(this.dir, 'lock'), { force: true })
+  }
+}
+
+const BUSY = ['EPERM', 'EACCES', 'EBUSY']
+/** Readers see the old file or the new one, never half of it. Windows refuses the exchange while someone reads the old one, so it tries again. */
+export function replaceFile(file: string, text: string, mode?: number) {
+  writeFileSync(`${file}.tmp`, text, { mode })
+  for (let tries = 0; ; tries++) {
+    try { return renameSync(`${file}.tmp`, file) } catch (error) {
+      if (tries === 20 || !BUSY.includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25)
+    }
   }
 }
 

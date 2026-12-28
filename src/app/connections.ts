@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { replaceFile } from '../core/log.ts'
 import { KNOWN, modelsAt, type Connection } from '../core/services.ts'
 import { UserError } from '../server/session.ts'
 
@@ -76,8 +77,7 @@ export class Connections {
 
   private write() {
     mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.stored, null, 2), { mode: 0o600 })
-    renameSync(`${this.file}.tmp`, this.file)
+    replaceFile(this.file, JSON.stringify(this.stored, null, 2), 0o600)
   }
 }
 

@@ -1,5 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { replaceFile } from './log.ts'
 import { maxSessions } from './engine.ts'
 import { modelsProblem, runAgent, type AgentEvent } from './engines/index.ts'
 import { exec } from './exec.ts'
@@ -342,8 +343,7 @@ export class Architect {
   private save() {
     mkdirSync(this.dir, { recursive: true })
     const file = join(this.dir, 'state.json')
-    writeFileSync(`${file}.tmp`, JSON.stringify(this.saved, null, 2))
-    renameSync(`${file}.tmp`, file)
+    replaceFile(file, JSON.stringify(this.saved, null, 2))
   }
 }
 

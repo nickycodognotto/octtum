@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { replaceFile } from '../core/log.ts'
 
 export type Settings = { lang?: 'en' | 'pt'; concurrency: number; recent: string[] }
 export type AppInfo = { version: string; concurrency: number; /** The folder of the open project, or empty. */ open: string; recent: { path: string; name: string; missing: boolean }[] }
@@ -39,8 +40,7 @@ export class SettingsFile {
   }
   private save() {
     mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(`${this.file}.tmp`, JSON.stringify(this.value, null, 2))
-    renameSync(`${this.file}.tmp`, this.file)
+    replaceFile(this.file, JSON.stringify(this.value, null, 2))
   }
 }
 

@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { replaceFile } from '../src/core/log.ts'
 import { has, project } from './helpers.ts'
+
+test('a file that cannot be replaced for a moment is tried again', { skip: process.platform === 'win32' && 'uses folder permissions' }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'octtum-'))
+  t.after(() => { chmodSync(dir, 0o755); rmSync(dir, { recursive: true }) })
+  const file = join(dir, 'state.json')
+  replaceFile(file, 'old')
+  writeFileSync(`${file}.tmp`, '')
+  chmodSync(dir, 0o555) // Nothing can be renamed in here until the other program opens it.
+  spawn('sh', ['-c', 'sleep 0.15; chmod 755 "$0"', dir])
+  replaceFile(file, 'new')
+  assert.equal(readFileSync(file, 'utf8'), 'new')
+})
 
 test('never more than the allowed agents at once', async (t) => {
   const steps = (id: string) => [{ write: { [`${id}.txt`]: 'x' }, meet: 2, sleep: 500 }]

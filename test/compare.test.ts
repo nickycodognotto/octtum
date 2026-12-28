@@ -145,7 +145,7 @@ test('the report adds up, says what failed and hides the machine', async (t) => 
   const leak = `test -f a.txt || (echo "at $PWD/x.js for ${homedir()}/notes password=hunter22 sk-abcdefghijklmnop me@example.com"; exit 1)`
   const p = setup(t, { a: { checks: [leak] } }, YAML, { 'a--solo': [{}] })
   const run = spawnSync(process.execPath, [CLI, 'compare', 'exp.yaml', '--yes'], { cwd: p.repo, encoding: 'utf8', input: '' })
-  assert.equal(run.status, 0, run.stderr)
+  assert.equal(run.status, 0, run.stdout + run.stderr)
   const [id] = readdirSync(join(p.repo, '.octtum', 'runs'))
   assert.equal(spawnSync(process.execPath, [CLI, 'report', id!, '--out', 'pub'], { cwd: p.repo }).status, 0)
   const read = (f: string) => readFileSync(join(p.repo, 'pub', f), 'utf8')
