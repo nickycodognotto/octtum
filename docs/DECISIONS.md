@@ -282,3 +282,13 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Decision: a tag `v<version>` tests and packages on the three systems and publishes the installers on GitHub, with checksums. File names have no version,
   so links to the last release never change. There is no automatic update.
 - Without a paid certificate macOS and Windows warn on the first opening. `docs/INSTALL.md` says how to go on.
+
+## ADR-051 — The installed app updates itself, except on macOS
+- Date: 2026-12-28 · Status: Accepted (asked for by the owner). Changes the last point of ADR-050.
+- Decision: 5 seconds after opening, and every 6 hours, the app asks GitHub for the last version. On Windows and in the Linux AppImage it downloads the
+  file with `electron-updater`, checks its sum and installs it when the person clicks or closes Octtum. The `.deb` only installs after a click, because the
+  system asks for the password. It never installs while agents work.
+- macOS only lets an app with a paid certificate replace itself, so there the app shows a notice and a button that downloads the file.
+- Nothing about the person or the projects is sent, and the search can be turned off in Settings. The window still has no access to the network.
+- Files are downloaded whole: names do not change between versions, and pieces of two versions could be mixed up.
+- Before a release, CI installs the app on Windows and Linux and updates it for real (`test/update.ts`). The `.deb` is not covered.

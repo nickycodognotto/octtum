@@ -16,3 +16,14 @@ that came from this project. The names of the buttons may change between version
 | Windows | `.exe` | "Windows protected your PC" | More info > Run anyway |
 | Linux | `.deb` | Nothing | `sudo apt install ./Octtum-linux-amd64.deb` |
 | Linux | `.AppImage` | Nothing | Allow it to run as a program, then open it |
+
+## New versions
+Octtum looks for a new version when it opens and every 6 hours. You can turn this off in Settings.
+
+| System | What happens |
+|---|---|
+| Windows, Linux `.AppImage` | It downloads by itself. Click "Restart and update", or just close Octtum |
+| Linux `.deb` | It downloads by itself. Click "Restart and update" and type your password |
+| macOS | A notice with a button that downloads the file. Close Octtum and drag the new one to Applications |
+
+Versions 0.1.0 and 0.2.0 do not know how to do this: install the next one by hand.

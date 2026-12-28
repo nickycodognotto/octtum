@@ -110,6 +110,9 @@ told that they are being compared.
 install and no quota used. What agents wrote, code changes, paths, names and secrets are left out. It only writes
 files; publishing them is up to you, after reading them.
 
+**Updates.** On Windows and Linux the app downloads new versions by itself; on a Mac it tells you and gives you the file. It only asks GitHub for the last
+version, and Settings can turn that off.
+
 **Safety.** The app opens no network port, and `octtum ui` only answers this computer, through the link that it prints. Agents and acceptance commands run with your user's permissions. Run only task files you trust.
 Your global CLAUDE.md, hooks and MCP servers are not loaded into the agents.
 

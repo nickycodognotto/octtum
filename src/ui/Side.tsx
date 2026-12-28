@@ -4,6 +4,7 @@ import { api, desktop } from './api.ts'
 import { setLang, t, useLang } from './i18n.ts'
 import { Problem, useAction, useApp } from './parts.tsx'
 import { ProjectMenu, type Picked } from './ProjectMenu.tsx'
+import { UpdateNotice } from './Update.tsx'
 import { enterProject } from './view.ts'
 
 const PATHS = {
@@ -80,6 +81,7 @@ export function Side({ project: named, page, run, needs = 0, comparison, reload 
       </nav>
       {error && <Problem error={error} />}
       <div className="low">
+        {live && desktop && !small && <UpdateNotice />}
         {live && link('#/tutorial', 'tutorial', t('tutorial'), <Glyph name="book" />)}
         {live && desktop ? link('#/settings', 'settings', t('settings'), <Glyph name="settings" />)
           : <button type="button" lang={lang === 'pt' ? 'en' : 'pt-BR'} onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}><span className="letter" aria-hidden="true">{lang === 'pt' ? 'en' : 'pt'}</span><span className="name">{t('language')}</span></button>}

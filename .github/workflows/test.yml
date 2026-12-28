@@ -45,6 +45,13 @@ jobs:
       - name: Installers
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         run: npm run dist
+      - name: The installed app replaces itself
+        if: runner.os != 'macOS' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+        timeout-minutes: 12
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -qy libfuse2t64; kind="--linux AppImage"; else kind="--win nsis"; fi
+          npx electron-builder $kind --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist/next.noindex
+          node test/update.ts
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         with:
@@ -54,3 +61,5 @@ jobs:
             dist/installers.noindex/*.exe
             dist/installers.noindex/*.AppImage
             dist/installers.noindex/*.deb
+            dist/installers.noindex/latest.yml
+            dist/installers.noindex/latest-linux.yml

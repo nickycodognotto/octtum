@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { replaceFile } from '../core/log.ts'
 
-export type Settings = { lang?: 'en' | 'pt'; concurrency: number; recent: string[] }
-export type AppInfo = { version: string; concurrency: number; /** The folder of the open project, or empty. */ open: string; recent: { path: string; name: string; missing: boolean }[] }
+export type Settings = { lang?: 'en' | 'pt'; concurrency: number; recent: string[]; /** False when the person does not want Octtum to look for new versions. */ updates?: boolean }
+export type AppInfo = { version: string; updates: boolean; concurrency: number; /** The folder of the open project, or empty. */ open: string; recent: { path: string; name: string; missing: boolean }[] }
 
 const MAX_RECENT = 12
 
@@ -15,14 +15,16 @@ export class SettingsFile {
   constructor(file: string) {
     this.file = file
     try {
-      const { lang, concurrency, recent } = JSON.parse(readFileSync(file, 'utf8'))
+      const { lang, concurrency, recent, updates } = JSON.parse(readFileSync(file, 'utf8'))
       if (lang === 'en' || lang === 'pt') this.value.lang = lang
       if (valid(concurrency)) this.value.concurrency = concurrency
+      if (updates === false) this.value.updates = false
       if (Array.isArray(recent)) this.value.recent = recent.filter((r) => typeof r === 'string').slice(0, MAX_RECENT)
     } catch { /* first time, or a damaged file: start over */ }
   }
 
-  change(part: { lang?: unknown; concurrency?: unknown }) {
+  change(part: { lang?: unknown; concurrency?: unknown; updates?: unknown }) {
+    if (typeof part.updates === 'boolean') this.value.updates = part.updates ? undefined : false
     if (part.lang === 'en' || part.lang === 'pt') this.value.lang = part.lang
     if (valid(part.concurrency)) this.value.concurrency = part.concurrency
     this.save()

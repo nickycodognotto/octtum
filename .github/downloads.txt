@@ -3,3 +3,5 @@ Octtum-mac-x64.dmg
 Octtum-win-x64.exe
 Octtum-linux-x86_64.AppImage
 Octtum-linux-amd64.deb
+latest.yml
+latest-linux.yml

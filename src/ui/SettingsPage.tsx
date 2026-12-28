@@ -7,6 +7,7 @@ import { Problem, useAction, useLoad } from './parts.tsx'
 import { Connections } from './Connections.tsx'
 import { GitHub } from './GitHub.tsx'
 import { Checks } from './Start.tsx'
+import { Updates } from './Update.tsx'
 
 export function SettingsPage({ status, reload }: { status: Status; reload: () => void }) {
   const lang = useLang()
@@ -39,7 +40,7 @@ export function SettingsPage({ status, reload }: { status: Status; reload: () =>
         <Checks status={status} all tools />
         <button type="button" onClick={reload}>{t('checkAgain')}</button>
       </section>
-      <p className="dim">{t('version', { n: app.version })}</p>
+      <Updates version={app.version} wanted={app.updates} />
     </main>
   )
 }

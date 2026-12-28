@@ -16,7 +16,8 @@ extraResources:
   - from: node_modules/opencode-ai/LICENSE
     to: opencode/LICENSE
 npmRebuild: false
-publish: null
+# Where the app looks for new versions. Nothing is published from here: every script says "--publish never".
+publish: { provider: github, owner: nickycodognotto, repo: octtum }
 # The engine for every AI besides Claude, one build per system.
 mac:
   extraResources: [{ from: 'node_modules/opencode-darwin-${arch}/bin', to: opencode }]

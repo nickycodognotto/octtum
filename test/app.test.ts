@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { before, test, type TestContext } from 'node:test'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -22,7 +24,7 @@ const LIMIT = { timeout: 60_000 }
 before(() => { if (!packaged) execFileSync(process.execPath, [join(root, 'src', 'app', 'build.ts')]) })
 
 function environment(p: ReturnType<typeof project>, extra: Record<string, string> = {}) {
-  const env = { ...process.env, OCTTUM_DATA_DIR: join(p.repo, '..', 'data'), ...extra } as Record<string, string>
+  const env = { ...process.env, OCTTUM_DATA_DIR: join(p.repo, '..', 'data'), OCTTUM_UPDATES: 'off', ...extra } as Record<string, string>
   delete env.ELECTRON_RUN_AS_NODE
   delete env.NODE_TEST_CONTEXT // Node skips tests that are started by other tests.
   return env
@@ -90,10 +92,34 @@ test('the tutorial, a run without a terminal and the settings', LIMIT, async (t)
   await app.close()
 })
 
+test('a copy that cannot replace itself tells about a new version and takes to the file', LIMIT, async (t) => {
+  let tag = 'v99.0.0'
+  const asks: string[] = []
+  const server = createServer((request, reply) => { asks.push(request.url!); reply.end(JSON.stringify({ tag_name: tag })) }).listen(0, '127.0.0.1')
+  await new Promise((r) => server.once('listening', r))
+  t.after(() => server.close())
+  const { page, app, problems, repo } = await open(t, {}, { OCTTUM_UPDATES: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, APPIMAGE: '' })
+  await app.evaluate(({ shell }) => { const seen: string[] = ((globalThis as any).opened = []); shell.openExternal = async (url: string) => { seen.push(url) } })
+  const side = page.getByRole('complementary')
+  await side.getByText('A versão 99.0.0 está disponível').waitFor()
+  assert.deepEqual(await audit(page), [])
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'update.png') })
+  await side.getByRole('button', { name: 'Baixar' }).click()
+  await page.waitForTimeout(300)
+  assert.match((await app.evaluate(() => (globalThis as any).opened))[0], process.platform === 'darwin' ? /^https:\/\/github\.com\/nickycodognotto\/octtum\/releases\/latest\/download\/Octtum-mac-(arm64|x64)\.dmg$/ : /octtum\/releases\/latest$/)
+  tag = 'v0.0.1'
+  await page.getByRole('link', { name: 'Ajustes' }).click()
+  await page.getByText('Abra o arquivo baixado').waitFor()
+  assert.deepEqual(await audit(page), [])
+  await page.getByLabel('Avisar quando houver versão nova').uncheck()
+  await until(() => JSON.parse(readFileSync(join(repo, '..', 'data', 'settings.json'), 'utf8')).updates === false)
+  assert.deepEqual([asks, problems], [['/latest'], []])
+})
+
 test('the page has no way to Node, to other pages or to the network', LIMIT, async (t) => {
   const { page, app } = await open(t, { a: {} })
   assert.deepEqual(await page.evaluate(() => [typeof (globalThis as any).require, typeof (globalThis as any).process, typeof (globalThis as any).module]), ['undefined', 'undefined', 'undefined'])
-  assert.deepEqual(await page.evaluate(() => Object.keys(window.octtum!).sort()), ['follow', 'onGo', 'request'])
+  assert.deepEqual(await page.evaluate(() => Object.keys(window.octtum!).sort()), ['follow', 'onGo', 'onUpdate', 'request'])
   const prefs = await app.evaluate(({ BrowserWindow }) => {
     const p = (BrowserWindow.getAllWindows()[0]!.webContents as any).getLastWebPreferences()
     return [p.sandbox, p.contextIsolation, p.nodeIntegration, p.webSecurity]

@@ -10,6 +10,7 @@ import { Connections } from './connections.ts'
 import { findPrograms, writeNode } from './places.ts'
 import { SettingsFile, type AppInfo } from './settings.ts'
 import { texts } from './texts.ts'
+import { Updates } from './updates.ts'
 
 const HOME = 'octtum://app'
 const HERE = import.meta.dirname
@@ -30,6 +31,7 @@ const connections = new Connections(join(app.getPath('userData'), 'connections.j
 useConnections(connections.read)
 const session = new Session()
 let window: BrowserWindow | undefined
+const updates = new Updates(() => settings.value.updates !== false, () => session.busy, (value) => { if (window && !window.isDestroyed()) window.webContents.send('update', value) })
 let quitting = false
 let asking = false
 
@@ -62,7 +64,7 @@ async function start() {
   }
   session.onEvent = tell
   // The system is shutting down: there is nobody to ask, so agents are stopped and the runs stay ready to continue.
-  powerMonitor.on('shutdown', () => void quit())
+  powerMonitor.on('shutdown', () => { updates.hold(); void quit() })
 
   protocol.handle('octtum', ({ url }) => {
     const { host, pathname } = new URL(url)
@@ -115,8 +117,9 @@ async function start() {
     event.preventDefault()
     void leave()
   })
-  window.on('session-end', () => void quit())
+  window.on('session-end', () => { updates.hold(); void quit() })
   await window.loadURL(`${HOME}/`)
+  updates.start()
 }
 
 /** Only the page of the app, in its main frame, may ask for anything. */
@@ -134,6 +137,10 @@ async function handle(path: string, body: any): Promise<Reply> {
       buildMenu()
       return { status: 200, value: info() }
     }
+    if (path === 'GET /api/app/update') return { status: 200, value: updates.value }
+    if (path === 'POST /api/app/update/look') void updates.look()
+    if (path === 'POST /api/app/update/look') return { status: 200, value: null }
+    if (path === 'POST /api/app/update/take') return { status: 200, value: (await updates.take()) ?? null }
     if (path === 'POST /api/app/forget') {
       if (body.path === session.folder) session.leave()
       settings.forget(String(body.path))
@@ -155,7 +162,7 @@ async function handle(path: string, body: any): Promise<Reply> {
   return reply
 }
 
-const info = (): AppInfo => ({ version: app.getVersion(), concurrency: settings.value.concurrency, open: session.folder, recent: settings.recent() })
+const info = (): AppInfo => ({ version: app.getVersion(), updates: settings.value.updates !== false, concurrency: settings.value.concurrency, open: session.folder, recent: settings.recent() })
 
 async function choose(): Promise<boolean> {
   if (session.busy) throw new UserError('A run is in progress in this project. Stop it before opening another one.')
