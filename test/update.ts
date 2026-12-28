@@ -1,14 +1,14 @@
 // Installs the version of dist/installers.noindex, offers it the one of dist/next.noindex and checks that it replaces itself and opens again.
 // It installs Octtum for real, so it only runs on a machine made for tests. See .github/workflows/test.yml.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, createReadStream, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { _electron } from 'playwright-core'
+import { chromium, type Browser } from 'playwright-core'
 
 if (!process.env.CI) throw new Error('This installs Octtum on the computer. It only runs on CI.')
 const windows = process.platform === 'win32'
@@ -46,20 +46,23 @@ const version = () => { try { return execFileSync('powershell', ['-NoProfile', '
 const running = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq Octtum.exe'], { encoding: 'utf8' }).includes('Octtum.exe')
 
 const env = { ...process.env, OCTTUM_DATA_DIR: join(place, 'data'), OCTTUM_UPDATES: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } as Record<string, string>
-const app = await _electron.launch({ executablePath: program, args: windows ? [] : ['--no-sandbox'], env, timeout: 60_000 })
+// Opened as a person would, without the debugger of the usual tests, which does not let the app close.
+const app = spawn(program, ['--remote-debugging-port=9333', ...(windows ? [] : ['--no-sandbox'])], { env, stdio: 'ignore' })
 let closed = false
-app.on('close', () => { closed = true })
-app.process().stderr?.on('data', (d) => process.stdout.write(`app: ${d}`))
-const page = await app.firstWindow()
+app.on('exit', () => { closed = true })
+let browser: Browser | undefined
+for (let i = 0; !browser; i++) {
+  await new Promise((r) => setTimeout(r, 500))
+  browser = await chromium.connectOverCDP('http://127.0.0.1:9333').catch((error) => { if (i > 100) throw error; return undefined })
+}
+const context = browser.contexts()[0]!
+const page = context.pages()[0] ?? await context.waitForEvent('page')
 const button = page.getByRole('complementary').getByRole('button', { name: /Restart and update|Reiniciar e atualizar/ })
 await button.waitFor({ timeout: 120_000 })
 assert.match(await page.locator('.update').innerText(), /99\.0\.0/)
 console.log('ok: downloaded and offered')
 const before = asked.length
 await button.click().catch(() => {}) // The window may be gone before the answer.
-// The test holds the app open like a debugger, so it lets go once the app has had time to close by itself.
-await new Promise((r) => setTimeout(r, 5000))
-void app.close().catch(() => {})
 await wait('the old version closed', () => closed)
 if (windows) {
   await wait('the new version is installed', () => version().startsWith('99.0.0'))
