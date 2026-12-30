@@ -240,20 +240,34 @@ export function shownLines(events: LoggedEvent[], id: string): Shown {
 
 export type Box = { x: number; y: number; width: number; height: number }
 const [CHAT, SMALL] = [{ width: 364, height: 212 }, { width: 216, height: 84 }]
-export type Blocks = { at: Map<string, Box & { way?: Way }>; gap: number; open: Set<string>; start: { x: number; y: number }; /** Room for any tasks that work at the same time, so that the view stays still. */ room?: Edges }
+export type Blocks = { at: Map<string, Box & { way?: Way }>; gap: number; open: Set<string>; start: { x: number; y: number }; /** The task that all the others wait for, drawn under the octopus. */ base?: string; /** Room for any tasks that work at the same time, so that the view stays still. */ room?: Edges }
 type Edges = { left: number; top: number; right: number; bottom: number }
 const START = { width: 72, height: 92 }
 const edgesOf = (list: Box[]): Edges => ({ left: Math.min(...list.map((b) => b.x)), top: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) })
-/** Room for each task: an open chat is large, the others are small. Separate tasks go around the octopus. Linked ones go from left to right, in columns and rows as big as their biggest block. */
+/** The tasks that may be open together. Those that wait for each other never are. In a plan with too many combinations, only neighbours in the order count. */
+function momentsOf(tasks: Dependent[], together: number): string[][] {
+  const before = new Map<string, Set<string>>()
+  const order = inOrder(tasks)
+  for (const { id, dependsOn } of order) before.set(id, new Set(dependsOn.flatMap((dep) => [dep, ...before.get(dep)!])))
+  const ids = order.map((d) => d.id)
+  let sets: string[][] = [[]]
+  for (let n = 0; n < Math.min(together, ids.length); n++) {
+    const more = sets.flatMap((set) => ids.slice(set.length ? ids.indexOf(set.at(-1)!) + 1 : 0).filter((id) => !set.some((other) => before.get(id)!.has(other))).map((id) => [...set, id]))
+    if (more.length > 400) return [...ids.map((_, i) => ids.slice(i, i + together).filter((id, _, list) => !list.some((other) => before.get(id)!.has(other)))), ...sets]
+    if (!more.length) break
+    sets = n ? [...sets.filter((set) => !more.some((m) => set.every((id) => m.includes(id)))), ...more] : more
+  }
+  return sets
+}
+/** Room for each task: an open chat is large, the others are small. Separate tasks go around the octopus, or around the base they all wait for. Linked ones go from left to right, in columns and rows as big as their biggest block. */
 export function placeBlocks(tasks: Dependent[], open: Set<string>, together = 1): Blocks {
   const around = placeAround(tasks)
   if (around) {
-    const start = { x: -START.width / 2, y: -START.height / 2 }
-    const using = (busy: Set<string>) => around((id) => (busy.has(id) ? CHAT : SMALL))
-    const at = using(open)
-    const order = inOrder(tasks).map((d) => d.id)
-    const moments = order.map((_, i) => using(new Set(order.slice(i, i + together))))
-    return { at, gap: 0, open, start, room: edgesOf([{ ...start, ...START }, ...[at, ...moments].flatMap((m) => [...m.values()])]) }
+    const { base, place } = around
+    const using = (busy: Set<string>) => place((id) => (busy.has(id) ? CHAT : SMALL))
+    const now = using(open)
+    const moments = momentsOf(tasks, together).map((ids) => using(new Set(ids)))
+    return { ...now, base, gap: 0, open, room: edgesOf([now, ...moments].flatMap((m) => [{ ...m.start, ...START }, ...m.at.values()])) }
   }
   const [gap, space] = [60, 28]
   const cells = placeTasks(tasks)

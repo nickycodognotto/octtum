@@ -9,7 +9,7 @@ import { benchmark, estimate } from '../src/core/benchmark.ts'
 import { loadConfig } from '../src/core/tasks.ts'
 import { exportRecording } from '../src/server/recording.ts'
 import { startServer } from '../src/server/server.ts'
-import { wirePath, type Placed } from '../src/ui/around.ts'
+import { wirePath, wiresTo, type Placed } from '../src/ui/around.ts'
 import { aiOf, placeBlocks, placeTasks, viewOf } from '../src/ui/view.ts'
 import { timeline } from '../src/ui/store.ts'
 import { audit, chrome, openPage } from './browser.ts'
@@ -71,6 +71,20 @@ test('separate tasks go around the octopus, and from 13 on to its two sides', ()
   assert.deepEqual(waysOf(alone(1)), { flow: 1 })
 })
 
+test('when all wait for one task, it stays with the octopus and the others go around it', () => {
+  const stage = plan('base a<base b<base c<base d<base e<base f<base g<base h<base i<base j<base last<base,a,b,c,d')
+  assert.deepEqual(waysOf(stage), { c: 1, u: 5, r: 1, d: 4, l: 1 })
+  assert.deepEqual(waysOf(plan('base a<base b<base')), { c: 1, l: 1, r: 1 })
+  assert.deepEqual(waysOf([{ id: 'base', dependsOn: [] }, ...alone(13).map((d) => ({ ...d, dependsOn: ['base'] }))]), { c: 1, l: 7, r: 6 })
+  // A line of tasks, or two tasks that all the others wait for, still go from left to right.
+  assert.deepEqual(waysOf(plan('a b<a c<b')), { flow: 3 })
+  assert.deepEqual(waysOf(plan('a b c<a,b d<a,b')), { flow: 4 })
+  const { at, start, base } = placeBlocks(stage, new Set(['base']))
+  assert.equal(base, 'base')
+  assert.ok(start.y + 92 < at.get('base')!.y && at.get('last')!.y < at.get('a')!.y)
+  assert.deepEqual([wiresTo(stage.at(-1)!, base), wiresTo(stage[1]!, base)], [['a', 'b', 'c', 'd'], ['base']])
+})
+
 test('a sequence stays together and moves away from the octopus, the longest ones at the sides', () => {
   const { at } = placeBlocks(plan('a b c d e f g<a h<g i<b j<c,d'), new Set())
   assert.deepEqual(['a', 'g', 'h', 'b', 'i'].map((id) => at.get(id)!.way), ['r', 'r', 'r', 'l', 'l'])
@@ -79,16 +93,29 @@ test('a sequence stays together and moves away from the octopus, the longest one
   assert.ok(Math.abs(at.get('j')!.y) > Math.abs(at.get('c')!.y))
 })
 
+test('the view stays still whichever tasks work together', () => {
+  const stage = plan('z a<z b<z c<z d<z e<z f<z g<z h<z i<z j<z k<z,a,b,c,d')
+  for (const [tasks, sets] of [[alone(12), ['t0 t5 t11', 't0 t1 t2', 't3 t9', 't7', '']], [stage, ['z', 'a e j', 'd f i', 'b h', 'g h k', 'k', '']]] as const) {
+    const rooms = sets.map((ids) => placeBlocks([...tasks], new Set(ids.split(' ')), 3).room)
+    for (const room of rooms) assert.deepEqual(room, rooms[0])
+  }
+  // Many tasks and agents do not make it slow.
+  const from = performance.now()
+  placeBlocks(alone(60), new Set(), 8)
+  assert.ok(performance.now() - from < 1000)
+})
+
 test('around the octopus no block touches another, no wire runs behind one, and the view stays still', () => {
   const plans = [alone(2), alone(3), alone(4), alone(5), alone(11), alone(12), alone(13), alone(20),
-    plan('a b c d e f g h i<a j<b k<c,d l<i'), plan('a b c d e f g h i j k l<a m<b n<c,d o<l p<l'), plan('a b<a c<a,b d e<d f<d g<e,f h i'), plan('a b<a c<a,b d e f g h i j k l m n')]
+    plan('a b c d e f g h i<a j<b k<c,d l<i'), plan('a b c d e f g h i j k l<a m<b n<c,d o<l p<l'), plan('a b<a c<a,b d e<d f<d g<e,f h i'), plan('a b<a c<a,b d e f g h i j k l m n'),
+    plan('z a<z b<z'), plan('z a<z b<z c<z d<z e<z'), plan('z a<z b<z c<z d<z e<z f<z g<z h<z i<z j<z k<z,a,b,c,d'), [{ id: 'z', dependsOn: [] }, ...alone(14).map((d) => ({ ...d, dependsOn: ['z'] }))]]
   for (const tasks of plans) for (let i = -1; i < tasks.length; i++) {
     const open = new Set(i < 0 ? [] : tasks.slice(i, i + 3).map((d) => d.id))
-    const { at, start, room } = placeBlocks(tasks, open, 3)
+    const { at, start, room, base } = placeBlocks(tasks, open, 3)
     const name = `${tasks.length} tasks, open: ${[...open]}`
     const boxes = [...at, ['octopus', { ...start, width: 72, height: 92 }] as const]
     for (const [n, [, p]] of boxes.entries()) for (const [, q] of boxes.slice(n + 1)) assert.ok(p.x + p.width < q.x || q.x + q.width < p.x || p.y + p.height < q.y || q.y + q.height < p.y, name)
-    for (const d of tasks) for (const dep of d.dependsOn.length ? d.dependsOn : [undefined]) {
+    for (const d of tasks) for (const dep of d.dependsOn.length ? wiresTo(d, base) : [undefined]) {
       const path = wirePath(at.get(d.id) as Placed, dep ? at.get(dep) : undefined)
       const [x0, y0, x1, y1, ...c] = path.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number) as [number, number, number, number, ...number[]]
       const [ax, ay, bx, by, x2, y2] = c as [number, number, number, number, number, number]
@@ -96,7 +123,7 @@ test('around the octopus no block touches another, no wire runs behind one, and 
         const [f, g] = [k / 40, 1 - k / 40]
         const curve = (p: number, q: number, r: number, s: number) => g ** 3 * p + 3 * g * g * f * q + 3 * g * f * f * r + f ** 3 * s
         for (const [x, y] of [[x0 + (x1 - x0) * f, y0 + (y1 - y0) * f], [curve(x1, ax, bx, x2), curve(y1, ay, by, y2)]] as const)
-          for (const [id, b] of at) assert.ok(id === d.id || id === dep || x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height, `${name}: the wire of ${d.id} runs behind ${id}`)
+          for (const [id, b] of [...at, ...(dep ? [['octopus', { ...start, width: 72, height: 92 }] as const] : [])]) assert.ok(id === d.id || id === dep || x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height, `${name}: the wire of ${d.id} runs behind ${id}`)
       }
     }
     // Tasks that wait for each other never work at the same time.

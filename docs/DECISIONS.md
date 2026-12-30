@@ -298,4 +298,5 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Decision: up to 12 tasks go around the octopus, at most 5 above, 5 below and 1 sequence at each side. From 13 on, they go to its two sides. Linked tasks
   stay together, joined by wires, in levels that move away from the octopus. When every task is linked, the canvas still goes from left to right.
 - Reason: 11 separate tasks in one column left most of a wide window empty, and their text was too small to read.
+- Since 2026-12-30, when all the tasks wait for a single one, that base stays in the middle, under the octopus, and the same rules place the rest around it.
 - The zoom keeps room for the tasks that can work at the same time, so the view stays still while chats open and close.

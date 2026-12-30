@@ -1,7 +1,7 @@
 import { placeTasks, type Box, type Dependent } from './view.ts'
 
-/** Where a wire goes when it leaves the octopus: up, down, left or right. */
-export type Way = 'u' | 'd' | 'l' | 'r'
+/** Where a wire goes when it leaves the middle: up, down, left or right. The base, `c`, is in the middle, under the octopus. */
+export type Way = 'u' | 'd' | 'l' | 'r' | 'c'
 export type Placed = Box & { way: Way }
 type Size = { width: number; height: number }
 type Cell = { id: string; level: number; row: number }
@@ -10,7 +10,9 @@ type Unit = { cells: Cell[]; levels: number; wide: number; /** A wire skips a le
 
 const [MOST, ROW, SPACE] = [12, 5, 28]
 /** From the octopus to the first blocks, and between two levels. */
-const [NEAR, STEP] = [{ side: 150, wing: 114, line: 64 }, { u: 52, d: 52, l: 60, r: 60 }]
+const [NEAR, STEP] = [{ side: 150, wing: 114, line: 64 }, { u: 52, d: 52, l: 60, r: 60, c: 0 }]
+/** The octopus is 92 high, and this much above the base. */
+const [OCTOPUS, LINK] = [{ width: 72, height: 92 }, 18]
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0) + SPACE * Math.max(0, list.length - 1)
 const wideOf = (units: Unit[]) => units.reduce((n, u) => n + u.wide, 0)
 
@@ -51,12 +53,25 @@ function share(tasks: Dependent[]): Partial<Record<Way, Unit[]>> | undefined {
   return { l, r }
 }
 
-/** Blocks around the octopus, whose middle is at 0, 0. */
-export function placeAround(tasks: Dependent[]): ((sizeOf: (id: string) => Size) => Map<string, Placed>) | undefined {
-  const parts = share(tasks)
+/** The one task that all the others wait for, if what comes after it splits into separate parts. */
+function shareAfterBase(tasks: Dependent[]) {
+  const [first, ...more] = tasks.filter((d) => !d.dependsOn.length)
+  if (!first || more.length) return
+  const parts = share(tasks.filter((d) => d !== first).map((d) => ({ id: d.id, dependsOn: d.dependsOn.filter((dep) => dep !== first.id) })))
+  return parts && { parts, base: first.id }
+}
+
+type Around = { base?: string; place: (sizeOf: (id: string) => Size) => { at: Map<string, Placed>; start: { x: number; y: number } } }
+/** Blocks around the octopus, or around the base with the octopus on top of it. The middle is at 0, 0. */
+export function placeAround(tasks: Dependent[]): Around | undefined {
+  const all = share(tasks)
+  const { parts, base } = all ? { parts: all, base: undefined } : shareAfterBase(tasks) ?? {}
   if (!parts) return
-  return (sizeOf) => {
+  const place: Around['place'] = (sizeOf) => {
     const at = new Map<string, Placed>()
+    const middle = base === undefined ? undefined : sizeOf(base)
+    if (middle) at.set(base!, { ...middle, x: -middle.width / 2, y: -middle.height / 2, way: 'c' })
+    const start = { x: -OCTOPUS.width / 2, y: middle ? -middle.height / 2 - LINK - OCTOPUS.height : -OCTOPUS.height / 2 }
     const lay = (way: Way, from: number) => {
       const units = parts[way] ?? []
       const upright = way === 'u' || way === 'd'
@@ -83,23 +98,32 @@ export function placeAround(tasks: Dependent[]): ((sizeOf: (id: string) => Size)
     }
     const beside = [...(parts.l ?? []), ...(parts.r ?? [])].flatMap((u) => u.cells.map((c) => sizeOf(c.id).height / 2))
     const ring = Boolean(parts.u)
-    for (const way of ['l', 'r'] as const) lay(way, 36 + (ring ? NEAR.side : NEAR.wing))
-    // Above and below everything beside the octopus.
-    for (const way of ['u', 'd'] as const) lay(way, Math.max(46, ...(ring ? beside : [])) + NEAR.line)
-    return at
+    for (const way of ['l', 'r'] as const) lay(way, middle ? middle.width / 2 + NEAR.wing + 10 : 36 + (ring ? NEAR.side : NEAR.wing))
+    // Above and below everything beside the middle.
+    const reach = { u: -start.y, d: middle ? middle.height / 2 : 46 }
+    for (const way of ['u', 'd'] as const) lay(way, Math.max(reach[way], ...(ring ? beside : [])) + NEAR.line)
+    return { at, start }
   }
+  return { base, place }
 }
 
+/** The tasks a wire comes from. The one from the base is left out when the task also waits for others, which already hang from it. */
+export const wiresTo = (task: Dependent, base?: string) => (task.dependsOn.length > 1 ? task.dependsOn.filter((dep) => dep !== base) : task.dependsOn)
+
 /** A wire that turns only in the gap right before its block, so that it never runs behind another. It starts at the octopus if there is no `from`. */
-export function wirePath(to: Placed, from?: Box): string {
+export function wirePath(to: Placed, from?: Box & { way?: Way }): string {
+  if (to.way === 'c') return `M0 ${to.y - LINK}L0 ${to.y - LINK / 2}C0 ${to.y - LINK / 2} 0 ${to.y} 0 ${to.y}`
   const upright = to.way === 'u' || to.way === 'd'
   const sign = to.way === 'u' || to.way === 'l' ? -1 : 1
   const [cx, cy] = [to.x + to.width / 2, to.y + to.height / 2]
   const lean = (n: number, most: number) => Math.max(-most, Math.min(most, n * 0.05))
-  const [x, y] = from
-    ? upright ? [from.x + from.width / 2, sign < 0 ? from.y : from.y + from.height] : [sign < 0 ? from.x : from.x + from.width, from.y + from.height / 2]
+  const base = from?.way === 'c' ? from : undefined
+  const [x, y] = base
+    // Upwards, the wires pass at both sides of the octopus.
+    ? to.way === 'u' ? [(cx < 0 ? -1 : 1) * (46 + Math.min(54, Math.abs(cx) * 0.08)), base.y] : upright ? [lean(cx, 60), base.y + base.height] : [(sign * base.width) / 2, lean(cy, 26)]
+    : from ? upright ? [from.x + from.width / 2, sign < 0 ? from.y : from.y + from.height] : [sign < 0 ? from.x : from.x + from.width, from.y + from.height / 2]
     : upright ? [lean(cx, 26), sign < 0 ? -44 : 48] : [sign * 38, lean(cy, 20)]
-  const gap = from ? STEP[to.way] - 4 : upright ? NEAR.line - 4 : NEAR.wing - 4
+  const gap = from && !base ? STEP[to.way] - 4 : upright ? NEAR.line - 4 : NEAR.wing - 4
   const [start, end] = upright ? [y, cy - (sign * to.height) / 2] : [x, cx - (sign * to.width) / 2]
   const turn = sign * Math.max(sign * start, sign * end - gap)
   const bend = (end - turn) * 0.6

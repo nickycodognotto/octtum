@@ -1,7 +1,7 @@
 import { Background, BaseEdge, Controls, Handle, Position, ReactFlow, useReactFlow, ReactFlowProvider, type Edge, type EdgeProps, type Node, type NodeHandle, type NodeProps } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { LoggedEvent, RunState, TaskState } from '../core/state.ts'
-import { wirePath, type Placed } from './around.ts'
+import { wirePath, wiresTo, type Placed } from './around.ts'
 import { Drawer } from './Drawer.tsx'
 import { t, useLang } from './i18n.ts'
 import { Octopus } from './Octopus.tsx'
@@ -107,7 +107,7 @@ function Flow({ view, phase, live, picked }: Props) {
       data: { href: `#/run/${state.id}/look/${d.id}`, picked: picked === d.id, title: d.title, look, ai, role, lines: isOpen(look) ? shownLines(view.events, d.id) : {}, note: noteOf(state, task, look, ai, role), why: whyOf(state, task).text },
     })
     const kind = task.status === 'verified' ? 'done' : look.label === 'stNeeds' ? 'needs' : look.tone === 'busy' ? 'busy' : 'later'
-    for (const dep of d.dependsOn.length ? d.dependsOn : [' start']) {
+    for (const dep of d.dependsOn.length ? wiresTo(d, places.base) : [' start']) {
       const from = dep === ' start' ? places.start.x + 72 : places.at.get(dep)!.x + places.at.get(dep)!.width
       const wire = dep !== ' start' && state.tasks[dep]!.status !== 'verified' ? 'later' : kind
       edges.push({
