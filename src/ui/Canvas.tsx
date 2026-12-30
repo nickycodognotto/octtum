@@ -1,6 +1,7 @@
-import { Background, Controls, Handle, Position, ReactFlow, useReactFlow, ReactFlowProvider, type Edge, type Node, type NodeHandle, type NodeProps } from '@xyflow/react'
+import { Background, BaseEdge, Controls, Handle, Position, ReactFlow, useReactFlow, ReactFlowProvider, type Edge, type EdgeProps, type Node, type NodeHandle, type NodeProps } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { LoggedEvent, RunState, TaskState } from '../core/state.ts'
+import { wirePath, type Placed } from './around.ts'
 import { Drawer } from './Drawer.tsx'
 import { t, useLang } from './i18n.ts'
 import { Octopus } from './Octopus.tsx'
@@ -40,6 +41,9 @@ const Start = ({ data }: NodeProps<Node<{ live: boolean; busy: boolean }, 'octop
   <div className="origin"><Octopus size={64} busy={data.busy} />{data.live ? <a href="#/architect">{t('architect')}</a> : <span>{t('architect')}</span>}<Out /></div>
 )
 const TYPES = { chat: Chat, small: Small, octopus: Start }
+/** Around the octopus a wire can go any way, so its path is drawn here and not by React Flow. */
+const Wire = ({ data, style }: EdgeProps<Edge<{ path: string }>>) => <BaseEdge path={data!.path} style={style} />
+const WIRES = { wire: Wire }
 
 /** Where the wires meet a block. Without this, React Flow measures the page after every change, and the wires vanish until it has. */
 const ends = (width: number, height: number): NodeHandle[] => [
@@ -75,7 +79,7 @@ function Flow({ view, phase, live, picked }: Props) {
   const moved = useRef(false)
   const looks = Object.fromEntries(state.definitions.map((d) => [d.id, lookOf(state, state.tasks[d.id]!, phase)]))
   const opened = state.definitions.filter((d) => isOpen(looks[d.id]!)).map((d) => d.id).join(' ')
-  const places = useMemo(() => placeBlocks(state.definitions, new Set(opened.split(' '))), [state.definitions, opened])
+  const places = useMemo(() => placeBlocks(state.definitions, new Set(opened.split(' ')), state.config.concurrency), [state.definitions, opened, state.config.concurrency])
   const last = sessions(view.events)
   // The view follows the blocks and the window until the person moves the canvas.
   const frame = useRef<HTMLDivElement>(null)
@@ -107,15 +111,15 @@ function Flow({ view, phase, live, picked }: Props) {
       const from = dep === ' start' ? places.start.x + 72 : places.at.get(dep)!.x + places.at.get(dep)!.width
       const wire = dep !== ' start' && state.tasks[dep]!.status !== 'verified' ? 'later' : kind
       edges.push({
-        id: `${dep}-${d.id}`, source: dep, target: d.id, type: 'smoothstep', focusable: false, animated: wire === 'busy', zIndex: wire === 'later' ? 0 : 1,
+        id: `${dep}-${d.id}`, source: dep, target: d.id, focusable: false, animated: wire === 'busy', zIndex: wire === 'later' ? 0 : 1,
         // The wire turns in the gap right before its target.
-        ...{ pathOptions: { borderRadius: 8, stepPosition: 1 - places.gap / 2 / (box.x - from) } },
+        ...(box.way ? { type: 'wire', data: { path: wirePath(box as Placed, places.at.get(dep)) } } : { type: 'smoothstep', pathOptions: { borderRadius: 8, stepPosition: 1 - places.gap / 2 / (box.x - from) } }),
         style: { stroke: EDGE[wire], strokeWidth: 2, ...(wire === 'done' ? {} : { strokeDasharray: '6 6' }) },
       })
     }
   }
   return (
-    <div className="frame" ref={frame}><ReactFlow key={lang} nodes={nodes} edges={edges} nodeTypes={TYPES} minZoom={0.25} maxZoom={1.5} className="dark"
+    <div className="frame" ref={frame}><ReactFlow key={lang} nodes={nodes} edges={edges} nodeTypes={TYPES} edgeTypes={WIRES} minZoom={0.25} maxZoom={1.5} className="dark"
       nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false} onInit={() => show(0)} onMoveStart={(event) => { if (event) moved.current = true }} aria-label={t('order')}>
       <Background color="#343a42" gap={24} size={1.4} />
       <Controls showInteractive={false} onFitView={() => { moved.current = false; show(250) }} />

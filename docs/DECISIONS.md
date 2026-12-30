@@ -292,3 +292,10 @@ Short ADRs. Newest at the bottom. Status: Accepted | Proposed | Superseded.
 - Nothing about the person or the projects is sent, and the search can be turned off in Settings. The window still has no access to the network.
 - Files are downloaded whole: names do not change between versions, and pieces of two versions could be mixed up.
 - Before a release, CI installs the app on Windows and Linux and updates it for real (`test/update.ts`). The `.deb` is not covered.
+
+## ADR-052 — Separate tasks go around the octopus
+- Date: 2026-12-29 · Status: Accepted (design chosen by the owner). Completes ADR-039.
+- Decision: up to 12 tasks go around the octopus, at most 5 above, 5 below and 1 sequence at each side. From 13 on, they go to its two sides. Linked tasks
+  stay together, joined by wires, in levels that move away from the octopus. When every task is linked, the canvas still goes from left to right.
+- Reason: 11 separate tasks in one column left most of a wide window empty, and their text was too small to read.
+- The zoom keeps room for the tasks that can work at the same time, so the view stays still while chats open and close.

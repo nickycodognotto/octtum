@@ -2,6 +2,7 @@ import type { AgentEvent, Usage } from '../core/engines/engine-types.ts'
 import type { CriterionResult, LoggedEvent, Role, RunState, TaskState } from '../core/state.ts'
 import type { Control, Status } from '../server/session.ts'
 import { api } from './api.ts'
+import { placeAround, type Way } from './around.ts'
 import { locale, say, t, type Key } from './i18n.ts'
 
 export type Tone = 'good' | 'busy' | 'warn' | 'bad' | 'idle'
@@ -156,7 +157,7 @@ export function parseDiff(text: string): FileDiff[] {
   return files
 }
 
-type Dependent = { id: string; dependsOn: string[] }
+export type Dependent = { id: string; dependsOn: string[] }
 /** Tasks in columns: each one to the right of everything it needs. */
 export function layers<T extends Dependent>(tasks: T[]): T[][] {
   const depth = new Map<string, number>()
@@ -237,10 +238,23 @@ export function shownLines(events: LoggedEvent[], id: string): Shown {
   return out
 }
 
-type Box = { x: number; y: number; width: number; height: number }
+export type Box = { x: number; y: number; width: number; height: number }
 const [CHAT, SMALL] = [{ width: 364, height: 212 }, { width: 216, height: 84 }]
-/** Room for each task: an open chat is large, the others are small. Columns and rows are as big as their biggest block. */
-export function placeBlocks(tasks: Dependent[], open: Set<string>) {
+export type Blocks = { at: Map<string, Box & { way?: Way }>; gap: number; open: Set<string>; start: { x: number; y: number }; /** Room for any tasks that work at the same time, so that the view stays still. */ room?: Edges }
+type Edges = { left: number; top: number; right: number; bottom: number }
+const START = { width: 72, height: 92 }
+const edgesOf = (list: Box[]): Edges => ({ left: Math.min(...list.map((b) => b.x)), top: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) })
+/** Room for each task: an open chat is large, the others are small. Separate tasks go around the octopus. Linked ones go from left to right, in columns and rows as big as their biggest block. */
+export function placeBlocks(tasks: Dependent[], open: Set<string>, together = 1): Blocks {
+  const around = placeAround(tasks)
+  if (around) {
+    const start = { x: -START.width / 2, y: -START.height / 2 }
+    const using = (busy: Set<string>) => around((id) => (busy.has(id) ? CHAT : SMALL))
+    const at = using(open)
+    const order = inOrder(tasks).map((d) => d.id)
+    const moments = order.map((_, i) => using(new Set(order.slice(i, i + together))))
+    return { at, gap: 0, open, start, room: edgesOf([{ ...start, ...START }, ...[at, ...moments].flatMap((m) => [...m.values()])]) }
+  }
   const [gap, space] = [60, 28]
   const cells = placeTasks(tasks)
   const [widths, heights]: [number[], number[]] = [[], []]
@@ -262,17 +276,16 @@ export function placeBlocks(tasks: Dependent[], open: Set<string>) {
 }
 
 /** Everything in view if it stays readable. If not, the open chats are, as far as they fit. */
-export function viewOf({ at, open, start }: Pick<ReturnType<typeof placeBlocks>, 'at' | 'open' | 'start'>, screen: { width: number; height: number }) {
+export function viewOf({ at, open, start, room }: Blocks, screen: { width: number; height: number }) {
   const PAD = 28
-  const bounds = (list: Box[]) => ({ left: Math.min(...list.map((b) => b.x)), top: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) })
-  const all = bounds([...at.values(), { ...start, width: 72, height: 92 }])
+  const all = room ?? edgesOf([...at.values(), { ...start, ...START }])
   const chats = [...at].filter(([id]) => open.has(id)).map(([, b]) => b)
-  const focus = chats.length ? bounds(chats) : all
+  const focus = chats.length ? edgesOf(chats) : all
   const [width, height] = [screen.width - PAD * 2, screen.height - PAD * 2]
-  const zoom = Math.min(1, Math.max(0.7, Math.min(width / (all.right - all.left), height / (all.bottom - all.top))))
-  const place = (from: number, to: number, middle: number, room: number) => {
-    if ((to - from) * zoom <= room) return PAD + (room - (to - from) * zoom) / 2 - from * zoom
-    return Math.min(PAD - from * zoom, Math.max(PAD + room - to * zoom, PAD + room / 2 - middle * zoom))
+  const zoom = Math.min(1, Math.max(room ? 0.5 : 0.7, Math.min(width / (all.right - all.left), height / (all.bottom - all.top))))
+  const place = (from: number, to: number, middle: number, space: number) => {
+    if ((to - from) * zoom <= space) return PAD + (space - (to - from) * zoom) / 2 - from * zoom
+    return Math.min(PAD - from * zoom, Math.max(PAD + space - to * zoom, PAD + space / 2 - middle * zoom))
   }
   return { zoom, x: place(all.left, all.right, (focus.left + focus.right) / 2, width), y: place(all.top, all.bottom, (focus.top + focus.bottom) / 2, height) }
 }

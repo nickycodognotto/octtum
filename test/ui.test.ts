@@ -9,6 +9,7 @@ import { benchmark, estimate } from '../src/core/benchmark.ts'
 import { loadConfig } from '../src/core/tasks.ts'
 import { exportRecording } from '../src/server/recording.ts'
 import { startServer } from '../src/server/server.ts'
+import { wirePath, type Placed } from '../src/ui/around.ts'
 import { aiOf, placeBlocks, placeTasks, viewOf } from '../src/ui/view.ts'
 import { timeline } from '../src/ui/store.ts'
 import { audit, chrome, openPage } from './browser.ts'
@@ -49,6 +50,58 @@ test('the whole run is in view, and in a small window the open chat is', () => {
   for (const { id } of tasks) assert.ok(seen(id, { width: 1400, height: 700 }), id)
   assert.ok(seen('e', { width: 640, height: 500 }))
   assert.ok(!seen('a', { width: 640, height: 500 }))
+})
+
+/** Tasks written as "c<a,b": c comes after a and b. */
+const plan = (text: string) => text.split(' ').map((x) => ({ id: x.split('<')[0]!, dependsOn: x.split('<')[1]?.split(',') ?? [] }))
+const alone = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, dependsOn: [] as string[] }))
+const waysOf = (tasks: ReturnType<typeof plan>) => {
+  const count: Record<string, number> = {}
+  for (const { way } of placeBlocks(tasks, new Set()).at.values()) count[way ?? 'flow'] = (count[way ?? 'flow'] ?? 0) + 1
+  return count
+}
+
+test('separate tasks go around the octopus, and from 13 on to its two sides', () => {
+  assert.deepEqual(waysOf(alone(11)), { u: 4, r: 1, d: 5, l: 1 })
+  assert.deepEqual(waysOf(alone(12)), { u: 5, r: 1, d: 5, l: 1 })
+  assert.deepEqual(waysOf(alone(13)), { l: 7, r: 6 })
+  assert.deepEqual(waysOf(alone(2)), { l: 1, r: 1 })
+  // Everything is linked, so the order from left to right stays.
+  assert.deepEqual(waysOf(plan('a b c d e<a,b,c,d')), { flow: 5 })
+  assert.deepEqual(waysOf(alone(1)), { flow: 1 })
+})
+
+test('a sequence stays together and moves away from the octopus, the longest ones at the sides', () => {
+  const { at } = placeBlocks(plan('a b c d e f g<a h<g i<b j<c,d'), new Set())
+  assert.deepEqual(['a', 'g', 'h', 'b', 'i'].map((id) => at.get(id)!.way), ['r', 'r', 'r', 'l', 'l'])
+  assert.ok(at.get('a')!.x < at.get('g')!.x && at.get('g')!.x < at.get('h')!.x && at.get('b')!.x > at.get('i')!.x)
+  assert.equal(new Set(['c', 'd', 'j'].map((id) => at.get(id)!.way)).size, 1)
+  assert.ok(Math.abs(at.get('j')!.y) > Math.abs(at.get('c')!.y))
+})
+
+test('around the octopus no block touches another, no wire runs behind one, and the view stays still', () => {
+  const plans = [alone(2), alone(3), alone(4), alone(5), alone(11), alone(12), alone(13), alone(20),
+    plan('a b c d e f g h i<a j<b k<c,d l<i'), plan('a b c d e f g h i j k l<a m<b n<c,d o<l p<l'), plan('a b<a c<a,b d e<d f<d g<e,f h i'), plan('a b<a c<a,b d e f g h i j k l m n')]
+  for (const tasks of plans) for (let i = -1; i < tasks.length; i++) {
+    const open = new Set(i < 0 ? [] : tasks.slice(i, i + 3).map((d) => d.id))
+    const { at, start, room } = placeBlocks(tasks, open, 3)
+    const name = `${tasks.length} tasks, open: ${[...open]}`
+    const boxes = [...at, ['octopus', { ...start, width: 72, height: 92 }] as const]
+    for (const [n, [, p]] of boxes.entries()) for (const [, q] of boxes.slice(n + 1)) assert.ok(p.x + p.width < q.x || q.x + q.width < p.x || p.y + p.height < q.y || q.y + q.height < p.y, name)
+    for (const d of tasks) for (const dep of d.dependsOn.length ? d.dependsOn : [undefined]) {
+      const path = wirePath(at.get(d.id) as Placed, dep ? at.get(dep) : undefined)
+      const [x0, y0, x1, y1, ...c] = path.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number) as [number, number, number, number, ...number[]]
+      const [ax, ay, bx, by, x2, y2] = c as [number, number, number, number, number, number]
+      for (let k = 0; k <= 40; k++) {
+        const [f, g] = [k / 40, 1 - k / 40]
+        const curve = (p: number, q: number, r: number, s: number) => g ** 3 * p + 3 * g * g * f * q + 3 * g * f * f * r + f ** 3 * s
+        for (const [x, y] of [[x0 + (x1 - x0) * f, y0 + (y1 - y0) * f], [curve(x1, ax, bx, x2), curve(y1, ay, by, y2)]] as const)
+          for (const [id, b] of at) assert.ok(id === d.id || id === dep || x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height, `${name}: the wire of ${d.id} runs behind ${id}`)
+      }
+    }
+    // Tasks that wait for each other never work at the same time.
+    if (tasks.every((d) => !d.dependsOn.length)) assert.deepEqual(room, placeBlocks(tasks, new Set(), 3).room, name)
+  }
 })
 
 test('a person adds something to a task at work, interrupts it and lets it go on, beside the canvas', needsChrome, async (t) => {
