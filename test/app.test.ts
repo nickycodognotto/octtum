@@ -104,6 +104,18 @@ test('a copy that cannot replace itself tells about a new version and takes to t
   await side.getByText('A versão 99.0.0 está disponível').waitFor()
   assert.deepEqual(await audit(page), [])
   if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'update.png') })
+  // Folded, the bar still tells, and always shows the version in use.
+  const version = await app.evaluate(({ app }) => app.getVersion())
+  await side.getByText(`Octtum ${version}`, { exact: true }).waitFor()
+  await page.mouse.move(900, 400)
+  await side.getByRole('button', { name: 'Barra lateral' }).press('Enter')
+  const told = side.getByRole('link', { name: 'A versão 99.0.0 está disponível' })
+  await told.waitFor()
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.side .low .name')!).opacity === '0') // The names finish fading.
+  assert.ok(await side.getByText(`Octtum ${version}`, { exact: true }).isVisible())
+  assert.deepEqual(await audit(page), [])
+  if (process.env.OCTTUM_SHOTS) await page.screenshot({ path: join(process.env.OCTTUM_SHOTS, 'update-folded.png') })
+  await side.getByRole('button', { name: 'Barra lateral' }).press('Enter')
   await side.getByRole('button', { name: 'Baixar' }).click()
   await page.waitForTimeout(300)
   assert.match((await app.evaluate(() => (globalThis as any).opened))[0], process.platform === 'darwin' ? /^https:\/\/github\.com\/nickycodognotto\/octtum\/releases\/latest\/download\/Octtum-mac-(arm64|x64)\.dmg$/ : /octtum\/releases\/latest$/)

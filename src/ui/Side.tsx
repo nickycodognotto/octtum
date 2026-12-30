@@ -8,7 +8,7 @@ import { UpdateNotice } from './Update.tsx'
 import { enterProject } from './view.ts'
 
 const PATHS = {
-  open: 'M6 3.5L10.5 8L6 12.5',
+  open: 'M6 3.5L10.5 8L6 12.5', download: 'M8 2.5v7.5M4.5 7L8 10.500L11.5 7M3 13.500h10',
   side: 'M2.5 3h11v10h-11zM6.5 3v10', plus: 'M8 3v10M3 8h10', home: 'M2.5 7.5L8 3l5.5 4.5M4 6.5V13h8V6.5', chat: 'M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z',
   run: 'M2 6h4v4H2zM10 2.5h3.5V6H10zM10 10h3.5v3.5H10zM6 8h2M8 4.2V12M8 4.2h2M8 12h2', report: 'M3 13.5h10M4.5 11V7M8 11V3M11.5 11V5.5',
   book: 'M8 4.5C6.5 3.4 4.5 3 2.5 3v9c2 0 4 .4 5.5 1.5C9.500 12.400 11.500 12 13.500 12V3c-2 0-4 .4-5.500 1.500zM8 4.500v9', settings: 'M2.500 5h7M12.500 5h1M2.500 11h1M6.500 11h7M11 3.400v3.200M5 9.400v3.200',
@@ -81,10 +81,11 @@ export function Side({ project: named, page, run, needs = 0, comparison, reload 
       </nav>
       {error && <Problem error={error} />}
       <div className="low">
-        {live && desktop && !small && <UpdateNotice />}
+        {live && desktop && <UpdateNotice small={small} icon={<Glyph name="download" />} />}
         {live && link('#/tutorial', 'tutorial', t('tutorial'), <Glyph name="book" />)}
         {live && desktop ? link('#/settings', 'settings', t('settings'), <Glyph name="settings" />)
           : <button type="button" lang={lang === 'pt' ? 'en' : 'pt-BR'} onClick={() => setLang(lang === 'pt' ? 'en' : 'pt')}><span className="letter" aria-hidden="true">{lang === 'pt' ? 'en' : 'pt'}</span><span className="name">{t('language')}</span></button>}
+        {app && <p className="version"><span className="hidden">Octtum </span>{app.version}</p>}
       </div>
       </div>
       {picked && <ProjectMenu key={picked.path} picked={picked} close={() => setPicked(undefined)} removed={() => { if (picked.path === app?.open) location.hash = '#/projects'; reload?.() }} />}

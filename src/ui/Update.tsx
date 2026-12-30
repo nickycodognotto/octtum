@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Update } from '../app/updates.ts'
 import { api, desktop } from './api.ts'
 import { t, type Key } from './i18n.ts'
@@ -24,10 +24,14 @@ function Take({ update }: { update: Update }) {
   </>
 }
 
-/** Appears in the side bar only when there is something to do. */
-export function UpdateNotice() {
+/** Appears in the side bar only when there is something to do. Folded, the bar has room for an icon, which leads to the settings. */
+export function UpdateNotice({ small, icon }: { small: boolean; icon: ReactNode }) {
   const update = useUpdate()
   if (!update || !pending(update)) return null
+  if (small) {
+    const says = t(update.state === 'ready' ? 'updateReady' : 'updateAvailable', { n: update.version! })
+    return <a className="new-version" href="#/settings" title={says} aria-label={says}>{icon}</a>
+  }
   return <div className="update" role="status"><strong>{t(update.state === 'ready' ? 'updateReady' : 'updateAvailable', { n: update.version! })}</strong><Take update={update} /></div>
 }
 
