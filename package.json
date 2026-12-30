@@ -1,6 +1,6 @@
 {
   "name": "octtum",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Runs task specs with parallel Claude Code agents and verifies the results.",
   "license": "MIT",
   "private": true,
