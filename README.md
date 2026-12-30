@@ -5,6 +5,10 @@
 Several AI agents work on your project at the same time, and a task is done only when its tests pass.
 A desktop app for macOS, Windows and Linux. Free and open source.
 
+https://github.com/user-attachments/assets/b8ae87cf-de9a-4fd1-8c9e-3a7d2a2c0fc1
+
+A real project from idea to merge, in 75 seconds. The screens are in Portuguese; the app also speaks English. [Full quality](https://github.com/nickycodognotto/octtum/releases/download/video/octtum-video.mp4)
+
 ## Download
 | System | File |
 |---|---|
